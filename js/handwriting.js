@@ -472,19 +472,36 @@ function renderHwCard() {
     const strokeColor = isDark ? '#f8fafc' : '#0f172a';
     const outlineColor = isDark ? '#475569' : '#cbd5e1';
 
-    writersEl.innerHTML = chars.map((_, i) => `<div id="hw-quiz-char-${i}" class="rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 transition"></div>`).join('');
-    const quizWriters = chars.map((ch, i) => HanziWriter.create(document.getElementById(`hw-quiz-char-${i}`), ch, {
-      width: size,
-      height: size,
-      padding: 6,
-      showOutline: true,
-      showCharacter: false,
-      showHintAfterMisses: 3,
-      strokeColor,
-      outlineColor,
-      drawingColor: '#4f46e5',
-      highlightColor: '#6366f1'
-    }));
+    writersEl.innerHTML = chars.map((_, i) => `<div id="hw-quiz-char-${i}" class="rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 transition flex items-center justify-center"></div>`).join('');
+    const quizWriters = chars.map((ch, i) => {
+      const boxEl = document.getElementById(`hw-quiz-char-${i}`);
+      return HanziWriter.create(boxEl, ch, {
+        width: size,
+        height: size,
+        padding: 6,
+        showOutline: true,
+        showCharacter: false,
+        showHintAfterMisses: 3,
+        strokeColor,
+        outlineColor,
+        drawingColor: '#4f46e5',
+        highlightColor: '#6366f1',
+        onLoadCharDataError: () => {
+          if (boxEl) {
+            boxEl.innerHTML = `<span class="font-hanzi font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.62)}px">${escapeHtml(ch)}</span>`;
+          }
+          hwRevealed = true;
+          updateHwPinyinDisplay();
+          document.getElementById('btn-hw-speak')?.classList.remove('hidden');
+          document.getElementById('btn-hw-quiz-hint')?.classList.add('hidden');
+          setHwGradeButtonsVisible(true);
+          const statusEl = document.getElementById('hw-quiz-status');
+          if (statusEl) {
+            statusEl.textContent = 'Chưa có dữ liệu nét viết cho chữ này — bạn có thể tự chấm điểm bên dưới.';
+          }
+        }
+      });
+    });
 
     hwActiveQuizWriters = quizWriters;
     runHwQuizCharAt(0, quizWriters, chars, item);
@@ -528,15 +545,17 @@ function revealHwAnswer() {
 
     answerBox.innerHTML = `
       <div id="hw-writer-row" class="flex flex-nowrap items-center justify-center gap-1.5">
-        ${chars.map((_, i) => `<div id="hw-writer-char-${i}" class="rounded-lg bg-white/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700"></div>`).join('')}
+        ${chars.map((_, i) => `<div id="hw-writer-char-${i}" class="rounded-lg bg-white/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex items-center justify-center"></div>`).join('')}
       </div>
+      <div id="hw-writer-error" class="hidden text-[11px] text-amber-600 dark:text-amber-400 mt-1"></div>
       <div class="text-sm font-semibold mt-1.5">${item.pinyin ? renderColoredPinyin(item.pinyin) : ''}</div>
-      <button type="button" onclick="replayHwStrokeOrder()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-medium transition inline-flex items-center gap-1">
+      <button type="button" id="btn-hw-replay-strokes" onclick="replayHwStrokeOrder()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-medium transition inline-flex items-center gap-1">
         <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
         <span>Xem lại nét viết</span>
       </button>
     `;
 
+    let failedChars = 0;
     chars.forEach((ch, i) => {
       const targetEl = document.getElementById(`hw-writer-char-${i}`);
       if (!targetEl) return;
@@ -549,7 +568,19 @@ function revealHwAnswer() {
         delayBetweenStrokes: 160,
         strokeColor,
         outlineColor,
-        radicalColor: '#4f46e5'
+        radicalColor: '#4f46e5',
+        onLoadCharDataError: () => {
+          failedChars++;
+          targetEl.innerHTML = `<span class="font-hanzi font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.65)}px">${escapeHtml(ch)}</span>`;
+          const errEl = document.getElementById('hw-writer-error');
+          if (errEl) {
+            errEl.textContent = 'Chưa có dữ liệu nét viết cho chữ này';
+            errEl.classList.remove('hidden');
+          }
+          if (failedChars >= chars.length) {
+            document.getElementById('btn-hw-replay-strokes')?.classList.add('hidden');
+          }
+        }
       });
       hwWriters.push(writer);
     });

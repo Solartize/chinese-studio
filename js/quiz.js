@@ -183,24 +183,38 @@
     function getDailyStats() {
       const today = getLocalDateStr(0);
       const yesterday = getLocalDateStr(-1);
-      let stats = { date: today, count: 0, goal: 20, streak: 0, lastActiveDate: '' };
+      let stats = { date: today, count: 0, goal: 20, streak: 0, lastActiveDate: '', history: {} };
       try {
         const raw = localStorage.getItem(STORAGE_KEY_DAILY_STATS);
         if (raw) {
           const parsed = JSON.parse(raw);
+          const rawHistory = (parsed.history && typeof parsed.history === 'object') ? parsed.history : {};
+          const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
+          const cleanHistory = {};
+          Object.entries(rawHistory).forEach(([k, v]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+            const ts = new Date(k + 'T00:00:00').getTime();
+            if (!Number.isNaN(ts) && ts >= cutoffTs) {
+              cleanHistory[k] = Math.max(0, Number(v) || 0);
+            }
+          });
           stats = {
             date: parsed.date || today,
             count: Math.max(0, Number(parsed.count) || 0),
             goal: Math.max(1, Number(parsed.goal) || 20),
             streak: Math.max(0, Number(parsed.streak) || 0),
-            lastActiveDate: parsed.lastActiveDate || ''
+            lastActiveDate: parsed.lastActiveDate || '',
+            history: cleanHistory
           };
+          if (stats.date && /^\d{4}-\d{2}-\d{2}$/.test(stats.date)) {
+            stats.history[stats.date] = Math.max(stats.history[stats.date] || 0, stats.count);
+          }
         }
       } catch (e) {}
 
       if (stats.date !== today) {
         stats.date = today;
-        stats.count = 0;
+        stats.count = stats.history[today] || 0;
         if (stats.lastActiveDate !== yesterday && stats.lastActiveDate !== today) {
           stats.streak = 0;
         }
@@ -219,11 +233,47 @@
       const yesterday = getLocalDateStr(-1);
       const stats = getDailyStats();
       stats.count += 1;
+      if (!stats.history || typeof stats.history !== 'object') stats.history = {};
+      stats.history[today] = stats.count;
+      // Keep only last 35 days in history
+      const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
+      Object.keys(stats.history).forEach(k => {
+        const ts = new Date(k + 'T00:00:00').getTime();
+        if (Number.isNaN(ts) || ts < cutoffTs) delete stats.history[k];
+      });
       if (stats.lastActiveDate !== today) {
         stats.streak = stats.lastActiveDate === yesterday ? stats.streak + 1 : 1;
         stats.lastActiveDate = today;
       }
       saveDailyStats(stats);
+    }
+
+    function renderDailyHeatmap(stats) {
+      const container = document.getElementById('quiz-daily-heatmap');
+      if (!container) return;
+      const history = (stats && stats.history) || {};
+      const goal = Math.max(1, Number(stats?.goal) || 20);
+      const cells = [];
+      for (let offset = -27; offset <= 0; offset++) {
+        const dateKey = getLocalDateStr(offset);
+        const count = Number(history[dateKey]) || 0;
+        let colorCls = 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700/80';
+        if (count > 0) {
+          const ratio = count / goal;
+          if (ratio >= 1) {
+            colorCls = 'bg-emerald-600 dark:bg-emerald-500 border-emerald-700 dark:border-emerald-400';
+          } else if (ratio >= 0.6) {
+            colorCls = 'bg-emerald-400 dark:bg-emerald-600 border-emerald-500 dark:border-emerald-500';
+          } else if (ratio >= 0.25) {
+            colorCls = 'bg-emerald-300 dark:bg-emerald-700 border-emerald-400 dark:border-emerald-600';
+          } else {
+            colorCls = 'bg-amber-200 dark:bg-amber-800/70 border-amber-300 dark:border-amber-700';
+          }
+        }
+        const isToday = offset === 0;
+        cells.push(`<span title="${dateKey}: ${count} từ đã ôn" class="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-[3px] border ${colorCls} ${isToday ? 'ring-1 ring-blue-500 ring-offset-1 dark:ring-offset-slate-900' : ''} inline-block transition"></span>`);
+      }
+      container.innerHTML = cells.join('');
     }
 
     function updateDailyStatsUI() {
@@ -237,6 +287,7 @@
         const pct = Math.min(100, Math.round((stats.count / Math.max(1, stats.goal)) * 100));
         fillEl.style.width = `${pct}%`;
       }
+      renderDailyHeatmap(stats);
     }
 
     const SRS_INTERVAL_DAYS = [1, 3, 7, 15, 30];
@@ -659,10 +710,87 @@
         input.focus();
       }
       lucide.createIcons({ root: document.getElementById('quiz-stage') });
+      startQuizCountdown(q);
+    }
+
+    let quizCountdownInterval = null;
+
+    function updateQuizTimerUI() {
+      document.querySelectorAll('.quiz-timer-btn').forEach(btn => {
+        const val = Number(btn.dataset.quizTimer) || 0;
+        const active = val === state.timeLimitSeconds;
+        btn.className = active
+          ? 'quiz-timer-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-300 shadow-xs transition'
+          : 'quiz-timer-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+      });
+    }
+
+    function stopQuizCountdown() {
+      if (quizCountdownInterval) {
+        clearInterval(quizCountdownInterval);
+        quizCountdownInterval = null;
+      }
+      document.getElementById('quiz-timer-wrapper')?.classList.add('hidden');
+    }
+
+    function startQuizCountdown(q) {
+      stopQuizCountdown();
+      const limitSec = Number(state.timeLimitSeconds) || 0;
+      const isTimedFormat = state.quizFormat === 'choice' || state.quizFormat === 'typing';
+      if (!state.quiz.active || state.quiz.answered || limitSec <= 0 || !isTimedFormat) return;
+
+      const wrapper = document.getElementById('quiz-timer-wrapper');
+      const textEl = document.getElementById('quiz-timer-text');
+      const barEl = document.getElementById('quiz-timer-bar');
+      if (!wrapper || !textEl || !barEl) return;
+
+      wrapper.classList.remove('hidden');
+      const totalMs = limitSec * 1000;
+      const startedAt = Date.now();
+      textEl.textContent = `${limitSec.toFixed(1)}s`;
+      barEl.style.width = '100%';
+      barEl.className = 'h-full bg-amber-500 rounded-full transition-all duration-75';
+
+      quizCountdownInterval = setInterval(() => {
+        if (!state.quiz.active || state.quiz.answered) {
+          stopQuizCountdown();
+          return;
+        }
+        const elapsed = Date.now() - startedAt;
+        const remainingMs = Math.max(0, totalMs - elapsed);
+        const pct = (remainingMs / totalMs) * 100;
+        textEl.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
+        barEl.style.width = `${pct}%`;
+        if (pct <= 35) {
+          barEl.className = 'h-full bg-rose-500 rounded-full transition-all duration-75';
+        }
+        if (remainingMs <= 0) {
+          stopQuizCountdown();
+          state.quiz.answered = true;
+          state.quiz.lastOverrideData = null;
+          const inp = document.getElementById('quiz-selfcheck-input');
+          if (inp) inp.disabled = true;
+          document.querySelectorAll('.quiz-opt-btn').forEach((btn, i) => {
+            btn.disabled = true;
+            const opt = state.quiz.options[i];
+            if (opt && opt.id === q.id) {
+              btn.className = 'quiz-opt-btn text-left p-4 rounded-xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 flex items-center gap-3';
+            } else {
+              btn.className = 'quiz-opt-btn text-left p-4 rounded-xl border-2 border-slate-200 dark:border-slate-800 opacity-50 flex items-center gap-3';
+            }
+          });
+          state.quiz.missed.push(q);
+          recordVocabAnswerResult(q, false);
+          updateQuizLearnedBtn();
+          showQuizFeedback(false, q);
+          showToast('Hết thời gian phản xạ!', 'info');
+        }
+      }, 50);
     }
 
     window.selectQuizOption = function(idx) {
       if (!state.quiz.active || state.quiz.answered) return;
+      stopQuizCountdown();
       const q = state.quiz.questions[state.quiz.currentIndex];
       const chosen = state.quiz.options[idx];
       if (!chosen) return;
@@ -743,6 +871,8 @@
       const rawVal = input.value.trim();
       if (!rawVal) return;
 
+      stopQuizCountdown();
+
       state.quiz.answered = true;
       input.disabled = true;
 
@@ -802,6 +932,7 @@
 
     function handleSelfCheckSkip() {
       if (!state.quiz.active || state.quiz.answered) return;
+      stopQuizCountdown();
       const q = state.quiz.questions[state.quiz.currentIndex];
       const input = document.getElementById('quiz-selfcheck-input');
       state.quiz.answered = true;
@@ -907,6 +1038,7 @@
 
     function finishQuiz() {
       clearAutoNextTimer();
+      stopQuizCountdown();
       state.quiz.active = false;
       document.getElementById('quiz-stage').classList.add('hidden');
       document.getElementById('flashcard-area')?.classList.add('hidden');
@@ -956,6 +1088,7 @@
     // =========================================================================
 function exitStudySession() {
   clearAutoNextTimer();
+  stopQuizCountdown();
   state.quiz.active = false;
   document.getElementById('quiz-stage')?.classList.add('hidden');
   document.getElementById('quiz-summary')?.classList.add('hidden');

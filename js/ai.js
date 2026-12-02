@@ -273,6 +273,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       }
     }
 
+
     window.deleteVocab = function(id) {
       const item = state.vocab.find(v => v.id === id);
       if (!item) return;
@@ -347,6 +348,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       }
     }
 
+
     async function handlePracticeAIRefresh() {
       const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
       if (!g) return;
@@ -378,6 +380,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
         lucide.createIcons({ root: btn });
       }
     }
+
 
     function handleSavePracticeAISentences() {
       const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
@@ -464,6 +467,7 @@ Trả về JSON object với đúng cấu trúc:
         lucide.createIcons({ root: btn });
       }
     }
+
 
     function openAIExtractModal() {
       const modal = document.getElementById('ai-extract-modal');
@@ -562,6 +566,7 @@ Trả về JSON array, mỗi phần tử gồm:
         lucide.createIcons({ root: btn });
       }
     }
+
 
     function toggleAIExtractSelectAll() {
       const chks = Array.from(document.querySelectorAll('.ai-extract-chk'));
@@ -682,6 +687,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       }
     }
 
+
     let detailAiEtymology = null;
     let activeSpeechRec = null;
 
@@ -758,6 +764,141 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    let aiReadingData = null;
+    let aiReadingShowPinyin = true;
+    let aiReadingShowVi = true;
+
+    function highlightTargetWordsInZh(zhStr, targetWords) {
+      let html = escapeHtml(zhStr || '');
+      const sorted = Array.from(new Set((targetWords || []).map(w => String(w || '').trim()).filter(Boolean)))
+        .sort((a, b) => b.length - a.length);
+      if (sorted.length === 0) return html;
+      const pattern = sorted.map(w => escapeHtml(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+      if (!pattern) return html;
+      const re = new RegExp(`(${pattern})`, 'g');
+      return html.replace(re, '<mark class="px-1 rounded bg-amber-200/80 dark:bg-amber-800/60 text-slate-900 dark:text-amber-100 font-bold">$1</mark>');
+    }
+
+    function renderAIReadingCard() {
+      const card = document.getElementById('ai-reading-card');
+      if (!card || !aiReadingData) return;
+
+      document.getElementById('ai-reading-title').textContent = aiReadingData.title || 'Đoạn hội thoại / đọc hiểu';
+      const targetsEl = document.getElementById('ai-reading-targets');
+      if (targetsEl) {
+        targetsEl.innerHTML = (aiReadingData.targetWords || []).map(w =>
+          `<span class="text-xs font-hanzi font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">${escapeHtml(w)}</span>`
+        ).join('');
+      }
+
+      const pyBtn = document.getElementById('btn-ai-reading-toggle-pinyin');
+      const viBtn = document.getElementById('btn-ai-reading-toggle-vi');
+      if (pyBtn) pyBtn.textContent = aiReadingShowPinyin ? 'Ẩn Pinyin' : 'Hiện Pinyin';
+      if (viBtn) viBtn.textContent = aiReadingShowVi ? 'Ẩn nghĩa' : 'Hiện nghĩa';
+
+      const linesEl = document.getElementById('ai-reading-lines');
+      if (linesEl) {
+        linesEl.innerHTML = (aiReadingData.lines || []).map(line => `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+            <div class="space-y-1 flex-1 min-w-0">
+              <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-relaxed">${highlightTargetWordsInZh(line.zh, aiReadingData.targetWords)}</div>
+              ${aiReadingShowPinyin && line.pinyin ? `<div class="text-xs sm:text-sm font-medium">${renderColoredPinyin(line.pinyin)}</div>` : ''}
+              ${aiReadingShowVi && line.vi ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">${escapeHtml(line.vi)}</div>` : ''}
+            </div>
+            <button type="button" data-speak-text="${escapeHtml(line.zh || '')}" title="Nghe câu này" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+      card.classList.remove('hidden');
+      lucide.createIcons({ root: card });
+    }
+
+    function playAIReadingAll() {
+      if (!aiReadingData || !Array.isArray(aiReadingData.lines) || aiReadingData.lines.length === 0) return;
+      const fullText = aiReadingData.lines.map(l => String(l.zh || '').trim()).filter(Boolean).join('。');
+      if (fullText) speakChinese(fullText);
+    }
+
+    async function generateAIWeakWordsReading() {
+      if (state.vocab.length === 0) {
+        showToast('Kho từ vựng đang trống. Hãy thêm từ trước khi tạo bài đọc.', 'info');
+        return;
+      }
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const wrongPool = shuffleArray(state.vocab.filter(v => (Number(v.wrongCount) || 0) > 0));
+      const picked = wrongPool.slice(0, 8);
+      if (picked.length < 5) {
+        const pickedIds = new Set(picked.map(v => v.id));
+        const now = Date.now();
+        const extraPool = shuffleArray(state.vocab.filter(v =>
+          !pickedIds.has(v.id) && (!v.learned || (Number(v.nextReview) || 0) <= now)
+        ));
+        for (const item of extraPool) {
+          if (picked.length >= 6) break;
+          picked.push(item);
+          pickedIds.add(item.id);
+        }
+      }
+      if (picked.length === 0) {
+        showToast('Không có từ nào phù hợp để tạo bài đọc.', 'info');
+        return;
+      }
+
+      const btn = document.getElementById('btn-ai-weak-reading');
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang viết bài đọc...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const wordListText = picked.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung giàu kinh nghiệm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Viết 1 đoạn hội thoại ngắn hoặc đoạn văn tiếng Trung tự nhiên, dễ hiểu (khoảng 4–6 câu) lồng ghép toàn bộ các từ vựng sau: ${wordListText}.
+Trả về đúng JSON object theo mẫu:
+{
+  "title": "Tiêu đề ngắn bằng tiếng Việt (kèm tiếng Trung nếu phù hợp)",
+  "targetWords": ["từ 1", "từ 2"],
+  "lines": [
+    { "zh": "Câu tiếng Trung 1", "pinyin": "Phiên âm pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt 1" }
+  ]
+}`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
+          throw new Error('AI không trả về bài đọc hợp lệ.');
+        }
+
+        aiReadingData = {
+          title: String(res.title || 'Bài đọc luyện tập từ hay sai').trim(),
+          targetWords: Array.isArray(res.targetWords) && res.targetWords.length > 0
+            ? res.targetWords.map(w => String(w || '').trim()).filter(Boolean)
+            : picked.map(v => v.hanzi),
+          lines: res.lines.map(l => ({
+            zh: String(l?.zh || '').trim(),
+            pinyin: String(l?.pinyin || '').trim(),
+            vi: String(l?.vi || '').trim()
+          })).filter(l => l.zh)
+        };
+        aiReadingShowPinyin = true;
+        aiReadingShowVi = true;
+        renderAIReadingCard();
+        document.getElementById('ai-reading-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (err) {
+        showToast(`Lỗi AI tạo bài đọc: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
         lucide.createIcons({ root: btn });
       }
     }

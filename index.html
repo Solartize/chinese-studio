@@ -75,20 +75,29 @@
             <span class="hidden md:inline">Đồng bộ</span>
             <span id="gist-sync-indicator" class="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600"></span>
           </button>
-          <button id="btn-export" title="Xuất dữ liệu JSON" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
-            <i data-lucide="download" class="w-4 h-4"></i>
-            <span class="hidden md:inline">Sao lưu</span>
-            <span id="export-reminder-dot" class="hidden w-2 h-2 rounded-full bg-rose-500"></span>
-          </button>
-          <button id="btn-export-txt" type="button" title="Xuất danh sách từ vựng TXT (chuẩn Nhập hàng loạt)" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
-            <i data-lucide="file-text" class="w-4 h-4"></i>
-            <span class="hidden md:inline">Xuất TXT</span>
-          </button>
-          <label for="input-import" title="Nhập dữ liệu JSON" class="cursor-pointer p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
-            <i data-lucide="upload" class="w-4 h-4"></i>
-            <span class="hidden md:inline">Khôi phục</span>
-            <input id="input-import" type="file" accept=".json" class="hidden" />
-          </label>
+          <div id="data-menu-wrapper" class="relative">
+            <button id="btn-data-menu" type="button" title="Sao lưu, Xuất TXT & Khôi phục dữ liệu" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
+              <i data-lucide="database" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">Dữ liệu</span>
+              <span id="export-reminder-dot" class="hidden w-2 h-2 rounded-full bg-rose-500"></span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-70"></i>
+            </button>
+            <div id="data-menu-dropdown" class="hidden absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 z-50 animate-fade-in">
+              <button id="btn-export" type="button" class="w-full px-3.5 py-2 text-left text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition">
+                <i data-lucide="download" class="w-4 h-4 text-blue-500"></i>
+                <span>Sao lưu JSON</span>
+              </button>
+              <button id="btn-export-txt" type="button" class="w-full px-3.5 py-2 text-left text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition">
+                <i data-lucide="file-text" class="w-4 h-4 text-indigo-500"></i>
+                <span>Xuất TXT</span>
+              </button>
+              <label for="input-import" class="cursor-pointer w-full px-3.5 py-2 text-left text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition">
+                <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
+                <span>Khôi phục JSON</span>
+                <input id="input-import" type="file" accept=".json" class="hidden" />
+              </label>
+            </div>
+          </div>
           <button id="btn-theme" title="Đổi giao diện Sáng / Tối" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition">
             <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
             <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
@@ -349,22 +358,28 @@
 
     <!-- ==================== TAB 2: ÔN TẬP HÁN TỰ ==================== -->
     <section id="tab-quiz" class="tab-panel hidden space-y-6 animate-fade-in">
-      <!-- Daily Goal & Streak Bar -->
-      <div id="quiz-daily-stats-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-          <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-            <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i>
-            <span id="quiz-daily-text">Hôm nay: 0/20 từ • Chuỗi: 0 ngày</span>
-          </span>
-          <button id="btn-edit-daily-goal" type="button" class="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline">Sửa mục tiêu</button>
-          <div id="daily-goal-editor" class="hidden inline-flex items-center gap-1.5">
-            <input id="input-daily-goal" type="number" min="1" class="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <button id="btn-save-daily-goal" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition">Lưu</button>
-            <button id="btn-cancel-daily-goal" type="button" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
+      <!-- Daily Goal & Streak Bar + 28-Day Heatmap -->
+      <div id="quiz-daily-stats-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm space-y-2.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+              <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i>
+              <span id="quiz-daily-text">Hôm nay: 0/20 từ • Chuỗi: 0 ngày</span>
+            </span>
+            <button id="btn-edit-daily-goal" type="button" class="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline">Sửa mục tiêu</button>
+            <div id="daily-goal-editor" class="hidden inline-flex items-center gap-1.5">
+              <input id="input-daily-goal" type="number" min="1" class="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <button id="btn-save-daily-goal" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition">Lưu</button>
+              <button id="btn-cancel-daily-goal" type="button" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
+            </div>
+          </div>
+          <div class="w-full sm:w-56 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="quiz-daily-fill" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
           </div>
         </div>
-        <div class="w-full sm:w-56 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-          <div id="quiz-daily-fill" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Hoạt động 28 ngày qua:</span>
+          <div id="quiz-daily-heatmap" class="flex items-center gap-1 flex-wrap"></div>
         </div>
       </div>
 
@@ -387,6 +402,10 @@
             <button type="button" id="btn-start-quiz-wrong" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
               <i data-lucide="alert-circle" class="w-4 h-4"></i>
               <span>Ôn từ hay sai (<span id="quiz-wrong-count">0</span>)</span>
+            </button>
+            <button type="button" id="btn-ai-weak-reading" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>AI tạo bài đọc từ từ hay sai</span>
             </button>
             <button type="button" id="btn-start-quiz-srs" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
               <i data-lucide="calendar-clock" class="w-4 h-4"></i>
@@ -503,6 +522,14 @@
                   <button data-vocab-filter="leech" class="vocab-filter-btn px-3 py-1 rounded-lg text-xs font-medium transition">Khó nhớ (≥3)</button>
                 </div>
               </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Giới hạn thời gian:</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button type="button" data-quiz-timer="0" class="quiz-timer-btn px-3 py-1 rounded-lg text-xs font-medium transition">Tắt</button>
+                  <button type="button" data-quiz-timer="5" class="quiz-timer-btn px-3 py-1 rounded-lg text-xs font-medium transition">5 giây</button>
+                  <button type="button" data-quiz-timer="7" class="quiz-timer-btn px-3 py-1 rounded-lg text-xs font-medium transition">7 giây</button>
+                </div>
+              </div>
             </div>
             <div class="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <i data-lucide="keyboard" class="w-4 h-4 shrink-0"></i>
@@ -510,6 +537,36 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- AI Weak Words Reading Comprehension Card -->
+      <div id="ai-reading-card" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-violet-200 dark:border-violet-800/80 p-5 sm:p-6 shadow-sm space-y-4 animate-fade-in">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="space-y-1">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+              <i data-lucide="book-open-check" class="w-4 h-4"></i>
+              <span>Bài đọc AI từ các từ cần chú ý</span>
+            </span>
+            <h3 id="ai-reading-title" class="text-lg font-bold text-slate-900 dark:text-white"></h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-ai-reading-play-all" type="button" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              <span>Nghe toàn bộ</span>
+            </button>
+            <button id="btn-ai-reading-toggle-pinyin" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Ẩn Pinyin
+            </button>
+            <button id="btn-ai-reading-toggle-vi" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Ẩn nghĩa
+            </button>
+            <button id="btn-ai-reading-close" type="button" title="Đóng bài đọc" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div id="ai-reading-targets" class="flex flex-wrap items-center gap-1.5"></div>
+        <div id="ai-reading-lines" class="space-y-2.5"></div>
       </div>
 
       <!-- Handwriting Practice Container -->
@@ -727,6 +784,12 @@
           </div>
           <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div id="quiz-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+          </div>
+          <div id="quiz-timer-wrapper" class="hidden flex items-center gap-2.5 pt-1">
+            <span id="quiz-timer-text" class="text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums w-11 shrink-0">5.0s</span>
+            <div class="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="quiz-timer-bar" class="h-full bg-amber-500 rounded-full transition-all duration-75" style="width: 100%"></div>
+            </div>
           </div>
         </div>
 

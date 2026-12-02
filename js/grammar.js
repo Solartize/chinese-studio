@@ -356,10 +356,11 @@
     }
 
     function tokenizeChineseSentenceForScramble(zhStr) {
-      const raw = String(zhStr || '').trim();
-      if (!raw) return [];
+      const clean = String(zhStr || '')
+        .replace(/[。！？，、；：“”‘’（）().,!?;:'"《》【】\s]+/g, '')
+        .trim();
+      if (!clean) return [];
 
-      const punctRegex = /[。！？，、；：“”‘’（）().,!?;:'"《》【】]/;
       const knownWords = Array.from(new Set(
         state.vocab
           .map(v => String(v.hanzi || '').trim())
@@ -368,21 +369,10 @@
 
       const chunks = [];
       let i = 0;
-      while (i < raw.length) {
-        const ch = raw[i];
-        if (/\s/.test(ch)) {
-          i++;
-          continue;
-        }
-        if (punctRegex.test(ch)) {
-          chunks.push(ch);
-          i++;
-          continue;
-        }
-
+      while (i < clean.length) {
         let matchedWord = '';
         for (const w of knownWords) {
-          if (raw.startsWith(w, i)) {
+          if (clean.startsWith(w, i)) {
             matchedWord = w;
             break;
           }
@@ -391,14 +381,10 @@
           chunks.push(matchedWord);
           i += matchedWord.length;
         } else {
-          // Group 1-2 non-punctuation/non-space characters if no vocab match
-          let end = i + 1;
-          if (end < raw.length && !/\s/.test(raw[end]) && !punctRegex.test(raw[end])) {
-            const nextIsNonSpace = end + 1 < raw.length && !/\s/.test(raw[end + 1]) && !punctRegex.test(raw[end + 1]);
-            if (nextIsNonSpace) end++;
-          }
-          chunks.push(raw.slice(i, end));
-          i = end;
+          const remaining = clean.length - i;
+          const step = remaining >= 3 ? 2 : 1;
+          chunks.push(clean.slice(i, i + step));
+          i += step;
         }
       }
       if (chunks.length <= 1) return chunks;

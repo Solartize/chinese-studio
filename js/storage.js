@@ -85,6 +85,7 @@
       autoSpeak: false,
       autoNext: false,
       speechRate: 1.0,
+      timeLimitSeconds: 0, // 0 | 5 | 7
       hwSubMode: 'free', // 'free' | 'quiz'
       grammarFilter: 'all', // 'all' | 'unlearned' | 'learned'
       expandedGrammarExampleIds: new Set(),
@@ -504,7 +505,8 @@
                 exportedAt: new Date().toISOString(),
                 vocab: state.vocab,
                 grammar: state.grammar,
-                topics: state.topics
+                topics: state.topics,
+                dailyStats: typeof getDailyStats === 'function' ? getDailyStats() : null
               }, null, 2)
             }
           }
@@ -665,6 +667,9 @@
             saveVocab();
             saveGrammar();
             saveTopics();
+            if (parsed.dailyStats) {
+              mergeDailyStats(parsed.dailyStats, pullMode === 'overwrite');
+            }
             renderTopicSelects();
             renderLessonSelects();
             renderVocabList();
@@ -792,6 +797,78 @@
       }
     }
 
+    function mergeDailyStats(incoming, overwrite = false) {
+      if (!incoming || typeof incoming !== 'object') return;
+      const d = new Date();
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
+      const pruneHistory = (histObj) => {
+        const out = {};
+        if (!histObj || typeof histObj !== 'object') return out;
+        Object.entries(histObj).forEach(([k, v]) => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+          const ts = new Date(k + 'T00:00:00').getTime();
+          if (!Number.isNaN(ts) && ts >= cutoffTs) {
+            out[k] = Math.max(0, Number(v) || 0);
+          }
+        });
+        return out;
+      };
+
+      const incHistory = pruneHistory(incoming.history);
+      if (incoming.date && /^\d{4}-\d{2}-\d{2}$/.test(incoming.date)) {
+        incHistory[incoming.date] = Math.max(incHistory[incoming.date] || 0, Math.max(0, Number(incoming.count) || 0));
+      }
+
+      if (overwrite) {
+        const nextStats = {
+          date: today,
+          count: incHistory[today] || (incoming.date === today ? Math.max(0, Number(incoming.count) || 0) : 0),
+          goal: Math.max(1, Number(incoming.goal) || 20),
+          streak: Math.max(0, Number(incoming.streak) || 0),
+          lastActiveDate: incoming.lastActiveDate || '',
+          history: incHistory
+        };
+        localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
+      } else {
+        let cur = { date: today, count: 0, goal: 20, streak: 0, lastActiveDate: '', history: {} };
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_DAILY_STATS);
+          if (raw) {
+            const p = JSON.parse(raw);
+            cur = {
+              date: p.date || today,
+              count: Math.max(0, Number(p.count) || 0),
+              goal: Math.max(1, Number(p.goal) || 20),
+              streak: Math.max(0, Number(p.streak) || 0),
+              lastActiveDate: p.lastActiveDate || '',
+              history: pruneHistory(p.history)
+            };
+          }
+        } catch (_) {}
+        if (cur.date && /^\d{4}-\d{2}-\d{2}$/.test(cur.date)) {
+          cur.history[cur.date] = Math.max(cur.history[cur.date] || 0, cur.count);
+        }
+        const mergedHistory = { ...cur.history };
+        Object.entries(incHistory).forEach(([k, v]) => {
+          mergedHistory[k] = Math.max(mergedHistory[k] || 0, v);
+        });
+        const nextLastActive = (cur.lastActiveDate || '') >= (incoming.lastActiveDate || '')
+          ? (cur.lastActiveDate || '')
+          : (incoming.lastActiveDate || '');
+        const nextStats = {
+          date: today,
+          count: mergedHistory[today] || 0,
+          goal: Math.max(1, cur.goal || Number(incoming.goal) || 20),
+          streak: Math.max(cur.streak || 0, Number(incoming.streak) || 0),
+          lastActiveDate: nextLastActive,
+          history: mergedHistory
+        };
+        localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
+      }
+      if (typeof updateDailyStatsUI === 'function') updateDailyStatsUI();
+    }
+
     function handleExportJSON() {
       const payload = {
         app: 'HanziGrammarStudio',
@@ -799,7 +876,8 @@
         exportedAt: new Date().toISOString(),
         topics: state.topics,
         vocab: state.vocab,
-        grammar: state.grammar
+        grammar: state.grammar,
+        dailyStats: typeof getDailyStats === 'function' ? getDailyStats() : null
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -930,9 +1008,14 @@
             if (state.activeTab === 'practice') renderPracticeSelector();
           }
 
+          if (data?.dailyStats) {
+            mergeDailyStats(data.dailyStats, false);
+          }
+
           const parts = [];
           if (incomingVocab) parts.push(`Từ vựng (+${vocabAdded}, cập nhật ${vocabUpdated})`);
           if (incomingGrammar) parts.push(`Ngữ pháp (+${grammarAdded}, cập nhật ${grammarUpdated})`);
+          if (data?.dailyStats) parts.push('Chuỗi ngày học & lịch sử');
           showToast(`Đã gộp dữ liệu: ${parts.join(' • ')}!`, 'success');
         } catch (err) {
           showToast('Tệp JSON không hợp lệ.', 'error');

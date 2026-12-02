@@ -14,6 +14,9 @@
         }
       });
 
+      if (tabName !== 'quiz' && typeof stopQuizCountdown === 'function') {
+        stopQuizCountdown();
+      }
       if (tabName === 'vocab') {
         renderVocabList();
       } else if (tabName === 'quiz') {
@@ -67,6 +70,7 @@
       updateVocabFilterUI();
       updateQuizFormatUI();
       updateQuizDirectionUI();
+      updateQuizTimerUI();
       updateGrammarFilterUI();
       updatePracticeModeUI();
       updateQuizDeckInfoUI();
@@ -79,6 +83,21 @@
 
       // Header & Nav
       document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+      const dataMenuBtn = document.getElementById('btn-data-menu');
+      const dataMenuDropdown = document.getElementById('data-menu-dropdown');
+      const dataMenuWrapper = document.getElementById('data-menu-wrapper');
+      dataMenuBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dataMenuDropdown?.classList.toggle('hidden');
+      });
+      dataMenuDropdown?.addEventListener('click', () => {
+        dataMenuDropdown.classList.add('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (dataMenuWrapper && dataMenuDropdown && !dataMenuWrapper.contains(e.target)) {
+          dataMenuDropdown.classList.add('hidden');
+        }
+      });
       document.getElementById('btn-gist-sync')?.addEventListener('click', openGistSyncModal);
       document.getElementById('btn-gist-close')?.addEventListener('click', closeGistSyncModal);
       document.getElementById('btn-gist-cancel')?.addEventListener('click', closeGistSyncModal);
@@ -508,6 +527,25 @@
           updateQuizDirectionUI();
         });
       });
+      document.querySelectorAll('.quiz-timer-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.timeLimitSeconds = Number(btn.dataset.quizTimer) || 0;
+          updateQuizTimerUI();
+        });
+      });
+      document.getElementById('btn-ai-weak-reading')?.addEventListener('click', generateAIWeakWordsReading);
+      document.getElementById('btn-ai-reading-close')?.addEventListener('click', () => {
+        document.getElementById('ai-reading-card')?.classList.add('hidden');
+      });
+      document.getElementById('btn-ai-reading-play-all')?.addEventListener('click', playAIReadingAll);
+      document.getElementById('btn-ai-reading-toggle-pinyin')?.addEventListener('click', () => {
+        aiReadingShowPinyin = !aiReadingShowPinyin;
+        renderAIReadingCard();
+      });
+      document.getElementById('btn-ai-reading-toggle-vi')?.addEventListener('click', () => {
+        aiReadingShowVi = !aiReadingShowVi;
+        renderAIReadingCard();
+      });
       document.getElementById('chk-auto-learned')?.addEventListener('change', (e) => {
         state.autoMarkLearned = Boolean(e.target.checked);
         localStorage.setItem(STORAGE_KEY_AUTO_LEARNED, state.autoMarkLearned ? 'true' : 'false');
@@ -524,6 +562,7 @@
       // Keyboard shortcuts for Modals, Quiz & Handwriting Mode
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          document.getElementById('data-menu-dropdown')?.classList.add('hidden');
           const modals = [
             { id: 'confirm-modal', close: () => document.getElementById('confirm-cancel')?.click() },
             { id: 'vocab-detail-modal', close: closeVocabDetailModal },

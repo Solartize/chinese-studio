@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hanzi-studio-v2';
+const CACHE_NAME = 'hanzi-studio-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,14 @@ const CORE_ASSETS = [
   './js/grammar.js',
   './js/main.js'
 ];
+
+const CDN_HOSTS = new Set([
+  'cdn.tailwindcss.com',
+  'unpkg.com',
+  'cdn.jsdelivr.net',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -34,18 +42,25 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) {
-    // For CDN assets (Tailwind, Lucide, HanziWriter, Google Fonts), try network then cache
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req, { ignoreSearch: true }))
-    );
+    if (CDN_HOSTS.has(url.hostname)) {
+      // Stale-While-Revalidate for critical CDN assets (Tailwind, Lucide, HanziWriter, Google Fonts)
+      event.respondWith(
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match(req).then((cached) => {
+            const networkFetch = fetch(req)
+              .then((res) => {
+                if (res && (res.status === 200 || res.type === 'opaque')) {
+                  cache.put(req, res.clone());
+                }
+                return res;
+              })
+              .catch(() => cached);
+            return cached || networkFetch;
+          })
+        )
+      );
+      return;
+    }
     return;
   }
 

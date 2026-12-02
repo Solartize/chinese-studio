@@ -699,7 +699,8 @@
         const strokeColor = isDark ? '#f8fafc' : '#0f172a';
         const outlineColor = isDark ? '#334155' : '#cbd5e1';
 
-        writerRow.innerHTML = chars.map((_, i) => `<div id="detail-writer-char-${i}" class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"></div>`).join('');
+        writerRow.innerHTML = chars.map((_, i) => `<div id="detail-writer-char-${i}" class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center"></div>`).join('') + `<div id="detail-writer-error" class="hidden w-full text-center text-[11px] text-amber-600 dark:text-amber-400"></div>`;
+        let failedChars = 0;
         chars.forEach((ch, i) => {
           const el = document.getElementById(`detail-writer-char-${i}`);
           if (!el) return;
@@ -712,7 +713,19 @@
             delayBetweenStrokes: 150,
             strokeColor,
             outlineColor,
-            radicalColor: '#4f46e5'
+            radicalColor: '#4f46e5',
+            onLoadCharDataError: () => {
+              failedChars++;
+              el.innerHTML = `<span class="font-hanzi font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.62)}px">${escapeHtml(ch)}</span>`;
+              const errEl = document.getElementById('detail-writer-error');
+              if (errEl) {
+                errEl.textContent = 'Chưa có dữ liệu nét viết cho chữ này';
+                errEl.classList.remove('hidden');
+              }
+              if (failedChars >= chars.length) {
+                replayBtn?.classList.add('hidden');
+              }
+            }
           }));
         });
         replayBtn?.classList.remove('hidden');
