@@ -1,479 +1,1064 @@
-// =========================================================================
-// 1. CONSTANTS, STARTER DATA & APPLICATION STATE
-// =========================================================================
-export const STORAGE_KEY_VOCAB = 'hanzi_studio_vocab_v1';
-export const STORAGE_KEY_GRAMMAR = 'hanzi_studio_grammar_v1';
-export const STORAGE_KEY_TOPICS = 'hanzi_studio_topics_v1';
-export const STORAGE_KEY_THEME = 'hanzi_studio_theme_v1';
-export const STORAGE_KEY_API_KEY = 'hanzi_studio_openrouter_api_key_v1';
-export const STORAGE_KEY_AUTO_LEARNED = 'hanzi_studio_auto_learned_v1';
-export const STORAGE_KEY_AUTO_SPEAK = 'hanzi_studio_auto_speak_v1';
-export const STORAGE_KEY_LAST_BACKUP = 'hanzi_studio_last_backup_v1';
-export const STORAGE_KEY_UNBACKED_COUNT = 'hanzi_studio_unbacked_count_v1';
-export const OPENROUTER_MODELS_CACHE_KEY = 'hanzi_studio_openrouter_free_models_v1';
+﻿// ==================== MODULE: STORAGE, STATE, SYNC & SPEECH ====================
+    // =========================================================================
+    // 1. CONSTANTS & STARTER DATA
+    // =========================================================================
+    const STORAGE_KEY_VOCAB = 'hanzi_studio_vocab_v1';
+    const STORAGE_KEY_GRAMMAR = 'hanzi_studio_grammar_v1';
+    const STORAGE_KEY_TOPICS = 'hanzi_studio_topics_v1';
+    const STORAGE_KEY_THEME = 'hanzi_studio_theme_v1';
+    const STORAGE_KEY_API_KEY = 'hanzi_studio_openrouter_api_key_v1';
+    const STORAGE_KEY_AUTO_LEARNED = 'hanzi_studio_auto_learned_v1';
+    const STORAGE_KEY_AUTO_SPEAK = 'hanzi_studio_auto_speak_v1';
+    const STORAGE_KEY_AUTO_NEXT = 'hanzi_studio_auto_next_v1';
+    const STORAGE_KEY_SPEECH_RATE = 'hanzi_studio_speech_rate_v1';
+    const STORAGE_KEY_LAST_BACKUP = 'hanzi_studio_last_backup_v1';
+    const STORAGE_KEY_UNBACKED_COUNT = 'hanzi_studio_unbacked_count_v1';
+    const STORAGE_KEY_DAILY_STATS = 'hanzi_studio_daily_stats_v1';
+    const STORAGE_KEY_GIST_TOKEN = 'hanzi_studio_gist_token_v1';
+    const STORAGE_KEY_GIST_ID = 'hanzi_studio_gist_id_v1';
+    const OPENROUTER_MODELS_CACHE_KEY = 'hanzi_studio_openrouter_free_models_v1';
+    const VOCAB_PAGE_SIZE = 30;
+    let vocabVisibleLimit = VOCAB_PAGE_SIZE;
+    const DEFAULT_TOPICS = ['Màu sắc', 'Thể thao', 'Trái cây', 'Gia đình', 'Đồ ăn'];
+    const POS_OPTIONS = ['Danh từ', 'Động từ', 'Tính từ', 'Trạng từ', 'Đại từ', 'Lượng từ', 'Cụm từ'];
 
-export const DEFAULT_TOPICS = ['Màu sắc', 'Thể thao', 'Trái cây', 'Gia đình', 'Đồ ăn'];
-export const POS_OPTIONS = ['Danh từ', 'Động từ', 'Tính từ', 'Trạng từ', 'Đại từ', 'Lượng từ', 'Cụm từ'];
+    const STARTER_VOCAB = [
+      { id: 'v1', hanzi: '准备', pinyin: 'zhǔnbèi', meaning: 'chuẩn bị', note: 'Thường dùng: 准备考试 (chuẩn bị thi)' },
+      { id: 'v2', hanzi: '影响', pinyin: 'yǐngxiǎng', meaning: 'ảnh hưởng', note: 'Có thể là danh từ hoặc động từ' },
+      { id: 'v3', hanzi: '环境', pinyin: 'huánjìng', meaning: 'môi trường', note: '保护环境 (bảo vệ môi trường)' },
+      { id: 'v4', hanzi: '决定', pinyin: 'juédìng', meaning: 'quyết định', note: 'Bộ băng 冫 + 定' },
+      { id: 'v5', hanzi: '担心', pinyin: 'dānxīn', meaning: 'lo lắng', note: '别担心 (đừng lo lắng)' },
+      { id: 'v6', hanzi: '比较', pinyin: 'bǐjiào', meaning: 'khá, tương đối; so sánh', note: '比较难 (khá khó)' },
+      { id: 'v7', hanzi: '容易', pinyin: 'róngyì', meaning: 'dễ dàng', note: 'Trái nghĩa với 难' },
+      { id: 'v8', hanzi: '习惯', pinyin: 'xíguàn', meaning: 'thói quen, quen với', note: '好习惯 (thói quen tốt)' },
+      { id: 'v9', hanzi: '发现', pinyin: 'fāxiàn', meaning: 'phát hiện', note: '发现问题 (phát hiện vấn đề)' },
+      { id: 'v10', hanzi: '需要', pinyin: 'xūyào', meaning: 'cần, cần thiết', note: '需要帮助 (cần giúp đỡ)' },
+      { id: 'v11', hanzi: '清楚', pinyin: 'qīngchu', meaning: 'rõ ràng', note: '听清楚 (nghe rõ)' },
+      { id: 'v12', hanzi: '认真', pinyin: 'rènzhēn', meaning: 'chăm chỉ, nghiêm túc', note: '认真学习 (học tập chăm chỉ)' }
+    ];
 
-export const STARTER_VOCAB = [
-  { id: 'v1', hanzi: '准备', pinyin: 'zhǔnbèi', meaning: 'chuẩn bị', note: 'Thường dùng: 准备考试 (chuẩn bị thi)' },
-  { id: 'v2', hanzi: '影响', pinyin: 'yǐngxiǎng', meaning: 'ảnh hưởng', note: 'Có thể là danh từ hoặc động từ' },
-  { id: 'v3', hanzi: '环境', pinyin: 'huánjìng', meaning: 'môi trường', note: '保护环境 (bảo vệ môi trường)' },
-  { id: 'v4', hanzi: '决定', pinyin: 'juédìng', meaning: 'quyết định', note: 'Bộ băng 冫 + 定' },
-  { id: 'v5', hanzi: '担心', pinyin: 'dānxīn', meaning: 'lo lắng', note: '别担心 (đừng lo lắng)' },
-  { id: 'v6', hanzi: '比较', pinyin: 'bǐjiào', meaning: 'khá, tương đối; so sánh', note: '比较难 (khá khó)' },
-  { id: 'v7', hanzi: '容易', pinyin: 'róngyì', meaning: 'dễ dàng', note: 'Trái nghĩa với 难' },
-  { id: 'v8', hanzi: '习惯', pinyin: 'xíguàn', meaning: 'thói quen, quen với', note: '好习惯 (thói quen tốt)' },
-  { id: 'v9', hanzi: '发现', pinyin: 'fāxiàn', meaning: 'phát hiện', note: '发现问题 (phát hiện vấn đề)' },
-  { id: 'v10', hanzi: '需要', pinyin: 'xūyào', meaning: 'cần, cần thiết', note: '需要帮助 (cần giúp đỡ)' },
-  { id: 'v11', hanzi: '清楚', pinyin: 'qīngchu', meaning: 'rõ ràng', note: '听清楚 (nghe rõ)' },
-  { id: 'v12', hanzi: '认真', pinyin: 'rènzhēn', meaning: 'chăm chỉ, nghiêm túc', note: '认真学习 (học tập chăm chỉ)' }
-];
+    const STARTER_GRAMMAR = [
+      {
+        id: 'g1',
+        name: 'Tuy... nhưng...',
+        formula: '虽然...但是...',
+        note: 'Dùng để biểu thị quan hệ chuyển ngoặt giữa hai vế câu.',
+        sentences: [
+          { vi: 'Tuy tiếng Trung hơi khó, nhưng tôi rất thích học.', zh: '虽然中文有点儿难，但是我很喜欢学。' },
+          { vi: 'Tuy hôm nay trời mưa, nhưng anh ấy vẫn đi làm.', zh: '虽然今天下雨了，但是他还是去上班。' },
+          { vi: 'Tuy cái áo này hơi đắt, nhưng chất lượng rất tốt.', zh: '虽然这件衣服有点儿贵，但是质量很好。' },
+          { vi: 'Tuy tôi rất bận, nhưng mỗi ngày đều ôn Hán tự.', zh: '虽然我很忙，但是我每天都复习汉字。' },
+          { vi: 'Tuy nhà hàng đó nhỏ, nhưng đồ ăn rất ngon.', zh: '虽然那家饭馆很小，但是菜很好吃。' }
+        ]
+      },
+      {
+        id: 'g2',
+        name: 'Càng... càng...',
+        formula: '越 A 越 B',
+        note: 'Biểu thị mức độ của B thay đổi theo mức độ của A (A và B thường là động từ hoặc tính từ).',
+        sentences: [
+          { vi: 'Trời càng mưa càng to.', zh: '雨越下越大。' },
+          { vi: 'Cô ấy càng nói càng vui.', zh: '她越说越高兴。' },
+          { vi: 'Hán tự càng viết càng đẹp.', zh: '汉字越写越好看。' },
+          { vi: 'Tôi càng học tiếng Trung càng thấy thú vị.', zh: '我越学中文越觉得有意思。' },
+          { vi: 'Gần đây thời tiết càng ngày càng lạnh.', zh: '最近天气越来越冷了。' }
+        ]
+      }
+    ];
 
-export const STARTER_GRAMMAR = [
-  {
-    id: 'g1',
-    name: 'Tuy... nhưng...',
-    formula: '虽然...但是...',
-    note: 'Dùng để biểu thị quan hệ chuyển ngoặt giữa hai vế câu.',
-    sentences: [
-      { vi: 'Tuy tiếng Trung hơi khó, nhưng tôi rất thích học.', zh: '虽然中文有点儿难，但是我很喜欢学。' },
-      { vi: 'Tuy hôm nay trời mưa, nhưng anh ấy vẫn đi làm.', zh: '虽然今天下雨了，但是他还是去上班。' },
-      { vi: 'Tuy cái áo này hơi đắt, nhưng chất lượng rất tốt.', zh: '虽然这件衣服有点儿贵，但是质量很好。' },
-      { vi: 'Tuy tôi rất bận, nhưng mỗi ngày đều ôn Hán tự.', zh: '虽然我很忙，但是我每天都复习汉字。' },
-      { vi: 'Tuy nhà hàng đó nhỏ, nhưng đồ ăn rất ngon.', zh: '虽然那家饭馆很小，但是菜很好吃。' }
-    ]
-  },
-  {
-    id: 'g2',
-    name: 'Càng... càng...',
-    formula: '越 A 越 B',
-    note: 'Biểu thị mức độ của B thay đổi theo mức độ của A (A và B thường là động từ hoặc tính từ).',
-    sentences: [
-      { vi: 'Trời càng mưa càng to.', zh: '雨越下越大。' },
-      { vi: 'Cô ấy càng nói càng vui.', zh: '她越说越高兴。' },
-      { vi: 'Hán tự càng viết càng đẹp.', zh: '汉字越写越好看。' },
-      { vi: 'Tôi càng học tiếng Trung càng thấy thú vị.', zh: '我越学中文越觉得有意思。' },
-      { vi: 'Gần đây thời tiết càng ngày càng lạnh.', zh: '最近天气越来越冷了。' }
-    ]
-  },
-  {
-    id: 'g3',
-    name: 'Vừa... vừa...',
-    formula: '一边...一边...',
-    note: 'Diễn tả hai hành động xảy ra đồng thời.',
-    sentences: [
-      { vi: 'Tôi thích vừa nghe nhạc vừa học tiếng Trung.', zh: '我喜欢一边听音乐一边学中文。' },
-      { vi: 'Anh ấy vừa ăn cơm vừa xem tivi.', zh: '他一边吃饭一边看电视。' },
-      { vi: 'Chúng tôi vừa đi dạo vừa nói chuyện.', zh: '我们一边散步一边聊天。' },
-      { vi: 'Mẹ vừa nấu ăn vừa nghe điện thoại.', zh: '妈妈一边做饭一边打电话。' },
-      { vi: 'Đừng vừa lái xe vừa xem điện thoại.', zh: '别一边开车一边看手机。' }
-    ]
-  }
-];
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      activeTab: 'vocab',
+      vocab: [],
+      grammar: [],
+      topics: [],
+      selectedVocabIds: new Set(),
+      showPinyinInList: true,
+      pinyinQuizMode: 'after', // 'hidden' | 'after' | 'always'
+      vocabFilter: 'all', // 'all' | 'unlearned' | 'learned'
+      vocabListFilter: 'all', // 'all' | 'unlearned' | 'learned' | 'wrong'
+      quizFormat: 'choice', // 'choice' | 'typing' | 'handwriting'
+      quizDirection: 'zh-vi', // 'zh-vi' | 'vi-zh'
+      autoMarkLearned: false,
+      autoSpeak: false,
+      autoNext: false,
+      speechRate: 1.0,
+      hwSubMode: 'free', // 'free' | 'quiz'
+      grammarFilter: 'all', // 'all' | 'unlearned' | 'learned'
+      expandedGrammarExampleIds: new Set(),
+      quizPosFilter: 'all',
+      quizTopicFilter: 'all',
+      quizHskFilter: 'all',
+      quizLessonFilter: 'all',
+      quiz: {
+        active: false,
+        mode: 'quick10', // 'quick10' | 'all' | 'missed'
+        questions: [],
+        currentIndex: 0,
+        score: 0,
+        missed: [],
+        answered: false,
+        options: [],
+        customSourceList: null,
+        startedAt: 0
+      },
+      practice: {
+        currentGrammarId: null,
+        activeSentences: [], // Array of { vi, zh }
+        hasUnsavedAI: false,
+        isMixed: false,
+        mixedItems: [],
+        practiceMode: 'typing', // 'typing' | 'scramble'
+        scrambleStates: []
+      },
+      revealedGrammarIds: new Set()
+    };
 
-export const state = {
-  activeTab: 'vocab',
-  vocab: [],
-  grammar: [],
-  topics: [],
-  selectedVocabIds: new Set(),
-  showPinyinInList: true,
-  pinyinQuizMode: 'after', // 'hidden' | 'after' | 'always'
-  vocabFilter: 'all', // 'all' | 'unlearned' | 'learned'
-  vocabListFilter: 'all', // 'all' | 'unlearned' | 'learned' | 'wrong'
-  quizFormat: 'choice', // 'choice' | 'typing' | 'flashcard' | 'handwriting'
-  quizDirection: 'zh-vi', // 'zh-vi' | 'vi-zh' | 'audio-zh'
-  hwSubMode: 'quiz', // 'quiz' | 'free'
-  autoMarkLearned: false,
-  autoSpeak: false,
-  grammarFilter: 'all', // 'all' | 'unlearned' | 'learned'
-  expandedGrammarExampleIds: new Set(),
-  quizPosFilter: 'all',
-  quizTopicFilter: 'all',
-  quizHskFilter: 'all',
-  quizLessonFilter: 'all',
-  quiz: {
-    active: false,
-    mode: 'quick10', // 'quick10' | 'all' | 'missed' | 'wrong' | 'srs'
-    questions: [],
-    currentIndex: 0,
-    score: 0,
-    missed: [],
-    answered: false,
-    options: []
-  },
-  practice: {
-    currentGrammarId: null,
-    activeSentences: [], // Array of { vi, zh }
-    hasUnsavedAI: false
-  },
-  revealedGrammarIds: new Set()
-};
+    // =========================================================================
+    // 3. UTILITIES (Storage, Shuffle, Normalize, Toast, Confirm, Gemini API)
+    // =========================================================================
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
 
-// =========================================================================
-// 2. NORMALIZATION & UTILITIES
-// =========================================================================
-export function generateId(prefix = 'id') {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-}
+    function normalizeGrammarItem(item) {
+      const meaning = String(item?.meaning || '').trim();
+      const name = String(item?.name || item?.title || meaning || '').trim();
+      const formula = String(item?.formula || item?.pattern || '').trim();
+      return {
+        ...item,
+        id: item?.id || generateId('g'),
+        name: name || formula,
+        meaning: meaning || name || formula,
+        formula: formula || name,
+        note: String(item?.note || item?.description || '').trim(),
+        sentences: Array.isArray(item?.sentences) ? item.sentences : []
+      };
+    }
 
-export function normalizePosLabel(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  const map = {
-    'chủ ngữ': 'Danh từ',
-    'đối tượng': 'Danh từ',
-    'vị ngữ': 'Động từ',
-    'tính từ': 'Tính từ',
-    'trạng ngữ': 'Trạng từ',
-    'trạng từ': 'Trạng từ',
-    'đại từ': 'Đại từ',
-    'lượng từ': 'Lượng từ',
-    'cụm từ': 'Cụm từ',
-    'danh từ': 'Danh từ',
-    'động từ': 'Động từ'
-  };
-  return map[val.toLowerCase()] || val;
-}
+    function normalizePosLabel(raw) {
+      const val = String(raw || '').trim();
+      if (!val) return '';
+      if (val.toLowerCase() === 'địa điểm') return 'Danh từ';
+      const map = {
+        N: 'Danh từ',
+        V: 'Động từ',
+        ADJ: 'Tính từ',
+        ADV: 'Trạng từ',
+        S: 'Đại từ',
+        LOC: 'Danh từ'
+      };
+      return map[val.toUpperCase()] || val;
+    }
 
-export function normalizeHskValue(raw) {
-  const val = String(raw || '').trim().toUpperCase();
-  if (!val) return '';
-  const m = val.match(/^HSK\s*([1-6])$/);
-  return m ? `HSK ${m[1]}` : String(raw || '').trim();
-}
+    function normalizeHskValue(raw) {
+      const val = String(raw || '').trim().toUpperCase();
+      if (!val) return '';
+      const m = val.match(/([1-6])/);
+      return m ? `HSK ${m[1]}` : String(raw || '').trim();
+    }
 
-export function normalizeLessonValue(raw) {
-  const val = String(raw || '').trim();
-  if (!val) return '';
-  return val.replace(/^bài\s*/i, '').trim();
-}
+    function normalizeLessonValue(raw) {
+      const val = String(raw || '').trim();
+      if (!val) return '';
+      const cleaned = val.replace(/^bài\s*/i, '').trim();
+      return cleaned;
+    }
 
-export function normalizeVocabItem(item) {
-  let pos = normalizePosLabel(item?.pos || item?.slot || '');
-  let topic = String(item?.topic || '').trim();
-  if (topic.toLowerCase() === 'địa điểm') {
-    topic = '';
-    if (!pos) pos = 'Danh từ';
-  }
-  return {
-    ...item,
-    id: item?.id || generateId('v'),
-    hanzi: String(item?.hanzi || '').trim(),
-    pinyin: String(item?.pinyin || '').trim(),
-    meaning: String(item?.meaning || '').trim(),
-    hanViet: String(item?.hanViet || '').trim(),
-    example: String(item?.example || '').trim(),
-    pos,
-    slot: pos,
-    topic,
-    hsk: normalizeHskValue(item?.hsk || ''),
-    lesson: normalizeLessonValue(item?.lesson || ''),
-    note: String(item?.note || '').trim(),
-    learned: Boolean(item?.learned),
-    correctStreak: Number(item?.correctStreak) || 0,
-    wrongCount: Math.max(0, Number(item?.wrongCount) || 0),
-    interval: Math.max(0, Number(item?.interval) || 0),
-    repetition: Math.max(0, Number(item?.repetition) || 0),
-    easeFactor: Number(item?.easeFactor) > 0 ? Number(item.easeFactor) : 2.5,
-    nextReview: Number(item?.nextReview) || 0
-  };
-}
+    function normalizeVocabItem(item) {
+      let pos = normalizePosLabel(item?.pos || item?.slot || '');
+      let topic = String(item?.topic || '').trim();
+      if (topic.toLowerCase() === 'địa điểm') {
+        topic = '';
+        if (!pos) pos = 'Danh từ';
+      }
+      return {
+        ...item,
+        id: item?.id || generateId('v'),
+        hanzi: String(item?.hanzi || '').trim(),
+        pinyin: String(item?.pinyin || '').trim(),
+        meaning: String(item?.meaning || '').trim(),
+        pos,
+        slot: pos,
+        topic,
+        hsk: normalizeHskValue(item?.hsk || ''),
+        lesson: normalizeLessonValue(item?.lesson || ''),
+        note: String(item?.note || '').trim(),
+        correctStreak: Number(item?.correctStreak) || 0,
+        wrongCount: Math.max(0, Number(item?.wrongCount) || 0),
+        srsLevel: Math.max(0, Number(item?.srsLevel) || 0),
+        nextReview: item?.nextReview ? Number(item.nextReview) : 0
+      };
+    }
 
-export function normalizeGrammarItem(g) {
-  const sentences = Array.isArray(g?.sentences)
-    ? g.sentences.map(s => {
-        if (typeof s === 'string') return { vi: s, zh: '' };
-        return { vi: s?.vi || '', zh: s?.zh || '' };
-      }).filter(s => s.vi.trim() !== '')
-    : [];
-  return {
-    ...g,
-    id: g?.id || generateId('g'),
-    name: g?.name || g?.title || 'Cấu trúc chưa đặt tên',
-    formula: g?.formula || g?.pattern || '',
-    note: g?.note || '',
-    learned: Boolean(g?.learned),
-    practiceCount: Math.max(0, Number(g?.practiceCount) || 0),
-    lastPracticedAt: Number(g?.lastPracticedAt) || 0,
-    sentences
-  };
-}
+    function loadData() {
+      try {
+        const rawVocab = localStorage.getItem(STORAGE_KEY_VOCAB);
+        const rawGrammar = localStorage.getItem(STORAGE_KEY_GRAMMAR);
+        const rawTopics = localStorage.getItem(STORAGE_KEY_TOPICS);
 
-export function convertNumberedPinyinToToneMarks(input) {
-  if (!input) return '';
-  const toneMap = {
-    a: ['ā', 'á', 'ǎ', 'à'],
-    e: ['ē', 'é', 'ě', 'è'],
-    i: ['ī', 'í', 'ǐ', 'ì'],
-    o: ['ō', 'ó', 'ǒ', 'ò'],
-    u: ['ū', 'ú', 'ǔ', 'ù'],
-    ü: ['ǖ', 'ǘ', 'ǚ', 'ǜ']
-  };
-  return String(input).replace(/([a-zA-ZüÜvV]+)([1-5])/g, (match, rawSyl, toneDigit) => {
-    const tone = parseInt(toneDigit, 10);
-    const syl = rawSyl.replace(/v/g, 'ü').replace(/V/g, 'Ü');
-    if (tone === 5) return syl;
-    const lower = syl.toLowerCase();
-    let targetIdx = -1;
-    if (lower.includes('a')) targetIdx = lower.indexOf('a');
-    else if (lower.includes('e')) targetIdx = lower.indexOf('e');
-    else if (lower.includes('ou')) targetIdx = lower.indexOf('o');
-    else {
-      for (let i = lower.length - 1; i >= 0; i--) {
-        if ('aeiouü'.includes(lower[i])) {
-          targetIdx = i;
-          break;
+        const parsedVocab = rawVocab ? JSON.parse(rawVocab) : [...STARTER_VOCAB];
+        state.vocab = Array.isArray(parsedVocab) ? parsedVocab.map(normalizeVocabItem) : [...STARTER_VOCAB];
+
+        const parsedGrammar = rawGrammar ? JSON.parse(rawGrammar) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
+        state.grammar = Array.isArray(parsedGrammar) ? parsedGrammar.map(normalizeGrammarItem) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
+
+        const parsedTopics = rawTopics ? JSON.parse(rawTopics) : [...DEFAULT_TOPICS];
+        state.topics = (Array.isArray(parsedTopics) ? parsedTopics : [...DEFAULT_TOPICS])
+          .map(t => String(t || '').trim())
+          .filter(t => t && t.toLowerCase() !== 'địa điểm');
+
+        // Also ensure any topic already present on vocab items is included
+        state.vocab.forEach(v => {
+          if (v.topic && v.topic.toLowerCase() !== 'địa điểm' && !state.topics.includes(v.topic)) {
+            state.topics.push(v.topic);
+          }
+        });
+
+        saveVocab();
+        saveTopics();
+        if (!rawGrammar) saveGrammar();
+      } catch (err) {
+        state.vocab = [...STARTER_VOCAB];
+        state.grammar = JSON.parse(JSON.stringify(STARTER_GRAMMAR));
+        state.topics = [...DEFAULT_TOPICS];
+      }
+    }
+
+    function saveTopics() {
+      localStorage.setItem(STORAGE_KEY_TOPICS, JSON.stringify(state.topics));
+    }
+
+    function saveVocab() {
+      localStorage.setItem(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab));
+      updateBadges();
+    }
+
+    function saveGrammar() {
+      localStorage.setItem(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
+      updateBadges();
+    }
+
+    // Fisher-Yates strict shuffle
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // Normalize Chinese text / formula for fair comparison
+    function normalizeChinese(str) {
+      if (!str) return '';
+      return str
+        .trim()
+        .toLowerCase()
+        // Convert full-width ASCII to half-width
+        .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        // Remove all whitespace and common punctuation/ellipsis/dots
+        .replace(/[\s，。！？、；：“”‘’（）()\[\]{}.,!?;:'"…~～\-_+]/g, '');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function stripPinyinTones(str) {
+      if (!str) return '';
+      const map = {
+        'ā': 'a', 'á': 'a', 'ǎ': 'a', 'à': 'a',
+        'ē': 'e', 'é': 'e', 'ě': 'e', 'è': 'e',
+        'ī': 'i', 'í': 'i', 'ǐ': 'i', 'ì': 'i',
+        'ō': 'o', 'ó': 'o', 'ǒ': 'o', 'ò': 'o',
+        'ū': 'u', 'ú': 'u', 'ǔ': 'u', 'ù': 'u',
+        'ǖ': 'u', 'ǘ': 'u', 'ǚ': 'u', 'ǜ': 'u', 'ü': 'u', 'v': 'u'
+      };
+      return String(str).toLowerCase().replace(/[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüv]/g, ch => map[ch] || ch);
+    }
+
+    function getPinyinSyllableToneClass(syllable) {
+      if (/[āēīōūǖĀĒĪŌŪǕ]/.test(syllable)) return 'text-rose-500';
+      if (/[áéíóúǘÁÉÍÓÚǗ]/.test(syllable)) return 'text-emerald-500';
+      if (/[ǎěǐǒǔǚǍĚǏǑǓǙ]/.test(syllable)) return 'text-blue-500';
+      if (/[àèìòùǜÀÈÌÒÙǛ]/.test(syllable)) return 'text-purple-500';
+      return 'text-slate-400';
+    }
+
+    function renderColoredPinyin(pinyinStr) {
+      const raw = String(pinyinStr || '').trim();
+      if (!raw) return '';
+      const tokens = raw.split(/(\s+|[,;!?()（）·/'’"-]+)/);
+      const syllableRegex = /(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:[aeiouüāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+(?:ng(?![aeiouāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ])|n(?![aeiouāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ])|r(?![aeiouāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]))?)/gi;
+
+      return tokens.map(tok => {
+        if (!tok) return '';
+        if (/^\s+$|^[,;!?()（）·/'’"-]+$/.test(tok)) return escapeHtml(tok);
+        const parts = [];
+        let lastIdx = 0;
+        syllableRegex.lastIndex = 0;
+        let match;
+        while ((match = syllableRegex.exec(tok)) !== null) {
+          if (!match[0]) {
+            syllableRegex.lastIndex++;
+            continue;
+          }
+          if (match.index > lastIdx) {
+            parts.push(`<span class="text-slate-400">${escapeHtml(tok.slice(lastIdx, match.index))}</span>`);
+          }
+          const syl = match[0];
+          parts.push(`<span class="${getPinyinSyllableToneClass(syl)}">${escapeHtml(syl)}</span>`);
+          lastIdx = match.index + syl.length;
+        }
+        if (lastIdx < tok.length) {
+          parts.push(`<span class="text-slate-400">${escapeHtml(tok.slice(lastIdx))}</span>`);
+        }
+        return parts.length > 0 ? parts.join('') : `<span class="text-slate-400">${escapeHtml(tok)}</span>`;
+      }).join('');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 animate-fade-in ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, type === 'error' ? 5500 : 3000);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+
+      const btnOk = document.getElementById('confirm-ok');
+      const btnCancel = document.getElementById('confirm-cancel');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        btnOk.onclick = null;
+        btnCancel.onclick = null;
+      };
+
+      btnCancel.onclick = cleanup;
+      btnOk.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    function getApiKey() {
+      return (localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
+    }
+
+    function updateApiKeyStatusUI() {
+      const key = getApiKey();
+      const indicator = document.getElementById('api-key-indicator');
+      const modalStatus = document.getElementById('api-key-modal-status');
+      const deleteBtn = document.getElementById('btn-api-key-delete');
+
+      if (indicator) {
+        indicator.className = key
+          ? 'w-2 h-2 rounded-full bg-emerald-500'
+          : 'w-2 h-2 rounded-full bg-rose-500';
+      }
+      if (modalStatus) {
+        if (key) {
+          const masked = key.length > 8 ? `${key.slice(0, 4)}••••${key.slice(-4)}` : '••••••••';
+          modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center gap-2';
+          modalStatus.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i><span>Trạng thái: Đã lưu API Key (${escapeHtml(masked)})</span>`;
+        } else {
+          modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 flex items-center gap-2';
+          modalStatus.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>Trạng thái: Chưa cài đặt API Key</span>`;
         }
       }
-    }
-    if (targetIdx === -1) return match;
-    const ch = lower[targetIdx];
-    const marked = toneMap[ch]?.[tone - 1];
-    if (!marked) return match;
-    const isUpper = syl[targetIdx] !== lower[targetIdx];
-    const finalChar = isUpper ? marked.toUpperCase() : marked;
-    return syl.slice(0, targetIdx) + finalChar + syl.slice(targetIdx + 1);
-  });
-}
-
-export function shuffleArray(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-export function normalizeChinese(str) {
-  if (!str) return '';
-  return str
-    .trim()
-    .toLowerCase()
-    .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    .replace(/[\s，。！？、；：“”‘’（）()\[\]{}.,!?;:'"…~～\-_+]/g, '');
-}
-
-export function normalizeSearchText(str) {
-  if (!str) return '';
-  return String(str)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
-export function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-// =========================================================================
-// 3. LOCALSTORAGE PERSISTENCE & BACKUP REMINDER
-// =========================================================================
-export function updateBadges() {
-  const bv = document.getElementById('badge-vocab');
-  const bg = document.getElementById('badge-grammar');
-  if (bv) bv.textContent = state.vocab.length;
-  if (bg) bg.textContent = state.grammar.length;
-}
-
-export function updateBackupReminderUI() {
-  const dot = document.getElementById('export-reminder-dot');
-  if (!dot) return;
-  const count = Number(localStorage.getItem(STORAGE_KEY_UNBACKED_COUNT) || '0') || 0;
-  dot.classList.toggle('hidden', count < 20);
-}
-
-export function incrementUnbackedChanges(step = 1) {
-  const cur = Number(localStorage.getItem(STORAGE_KEY_UNBACKED_COUNT) || '0') || 0;
-  localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, String(cur + step));
-  updateBackupReminderUI();
-}
-
-export function resetBackupReminder() {
-  localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
-  localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
-  updateBackupReminderUI();
-}
-
-export function saveTopics() {
-  localStorage.setItem(STORAGE_KEY_TOPICS, JSON.stringify(state.topics));
-}
-
-export function saveVocab() {
-  localStorage.setItem(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab));
-  updateBadges();
-}
-
-export function saveGrammar() {
-  localStorage.setItem(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
-  updateBadges();
-}
-
-export function loadData() {
-  try {
-    const rawVocab = localStorage.getItem(STORAGE_KEY_VOCAB);
-    const rawGrammar = localStorage.getItem(STORAGE_KEY_GRAMMAR);
-    const rawTopics = localStorage.getItem(STORAGE_KEY_TOPICS);
-
-    const parsedVocab = rawVocab ? JSON.parse(rawVocab) : [...STARTER_VOCAB];
-    state.vocab = Array.isArray(parsedVocab) ? parsedVocab.map(normalizeVocabItem) : [...STARTER_VOCAB];
-
-    const parsedGrammar = rawGrammar ? JSON.parse(rawGrammar) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
-    state.grammar = Array.isArray(parsedGrammar) ? parsedGrammar.map(normalizeGrammarItem) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
-
-    const parsedTopics = rawTopics ? JSON.parse(rawTopics) : [...DEFAULT_TOPICS];
-    state.topics = (Array.isArray(parsedTopics) ? parsedTopics : [...DEFAULT_TOPICS])
-      .map(t => String(t || '').trim())
-      .filter(t => t && t.toLowerCase() !== 'địa điểm');
-
-    state.vocab.forEach(v => {
-      if (v.topic && v.topic.toLowerCase() !== 'địa điểm' && !state.topics.includes(v.topic)) {
-        state.topics.push(v.topic);
+      if (deleteBtn) {
+        deleteBtn.disabled = !key;
+        deleteBtn.classList.toggle('opacity-50', !key);
+        deleteBtn.classList.toggle('cursor-not-allowed', !key);
       }
-    });
+      lucide.createIcons({ root: document.getElementById('api-key-modal') });
+    }
 
-    saveVocab();
-    saveTopics();
-    if (!rawGrammar) saveGrammar();
-    if (!localStorage.getItem(STORAGE_KEY_LAST_BACKUP)) {
+    function openApiKeyModal() {
+      const modal = document.getElementById('api-key-modal');
+      const input = document.getElementById('api-key-input');
+      input.type = 'password';
+      input.value = getApiKey();
+      updateApiKeyStatusUI();
+      modal.classList.remove('hidden');
+      setTimeout(() => input.focus(), 50);
+    }
+
+    function closeApiKeyModal() {
+      document.getElementById('api-key-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 2B. GITHUB GIST CLOUD SYNC
+    // =========================================================================
+    const GIST_BACKUP_FILENAME = 'hanzi-studio-backup.json';
+
+    function getGistConfig() {
+      return {
+        token: (localStorage.getItem(STORAGE_KEY_GIST_TOKEN) || '').trim(),
+        gistId: (localStorage.getItem(STORAGE_KEY_GIST_ID) || '').trim()
+      };
+    }
+
+    function updateGistSyncStatusUI() {
+      const { token, gistId } = getGistConfig();
+      const indicator = document.getElementById('gist-sync-indicator');
+      const statusBox = document.getElementById('gist-sync-status');
+      const clearBtn = document.getElementById('btn-gist-clear-config');
+
+      if (indicator) {
+        indicator.className = `w-2 h-2 rounded-full ${token && gistId ? 'bg-emerald-500' : token ? 'bg-amber-400' : 'bg-slate-300 dark:bg-slate-600'}`;
+      }
+      if (statusBox) {
+        if (token && gistId) {
+          statusBox.textContent = `Đã cấu hình Token & Gist ID (${gistId.slice(0, 8)}...). Sẵn sàng đồng bộ 2 chiều.`;
+          statusBox.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        } else if (token) {
+          statusBox.textContent = 'Đã có Token. Khi bấm "Đẩy dữ liệu lên Gist", hệ thống sẽ tự tạo Gist mới.';
+          statusBox.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        } else {
+          statusBox.textContent = 'Chưa cấu hình GitHub Token. Hãy tạo Personal Access Token có quyền "gist".';
+          statusBox.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        }
+      }
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !token && !gistId);
+      }
+    }
+
+    function openGistSyncModal() {
+      const { token, gistId } = getGistConfig();
+      const tokenInput = document.getElementById('gist-token-input');
+      const gistIdInput = document.getElementById('gist-id-input');
+      if (tokenInput) {
+        tokenInput.value = token;
+        tokenInput.type = 'password';
+      }
+      if (gistIdInput) gistIdInput.value = gistId;
+      updateGistSyncStatusUI();
+      document.getElementById('gist-sync-modal')?.classList.remove('hidden');
+      lucide.createIcons({ root: document.getElementById('gist-sync-modal') });
+    }
+
+    function closeGistSyncModal() {
+      document.getElementById('gist-sync-modal')?.classList.add('hidden');
+    }
+
+    function saveGistConfigFromInputs(silent = false) {
+      const token = (document.getElementById('gist-token-input')?.value || '').trim();
+      const gistId = (document.getElementById('gist-id-input')?.value || '').trim();
+      if (token) localStorage.setItem(STORAGE_KEY_GIST_TOKEN, token);
+      else localStorage.removeItem(STORAGE_KEY_GIST_TOKEN);
+      if (gistId) localStorage.setItem(STORAGE_KEY_GIST_ID, gistId);
+      else localStorage.removeItem(STORAGE_KEY_GIST_ID);
+      updateGistSyncStatusUI();
+      if (!silent) showToast('Đã lưu cấu hình đồng bộ GitHub Gist.', 'success');
+      return { token, gistId };
+    }
+
+    async function pushDataToGist() {
+      const { token, gistId } = saveGistConfigFromInputs(true);
+      if (!token) {
+        showToast('Vui lòng nhập GitHub Personal Access Token (quyền gist).', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-gist-push');
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang đẩy...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const payload = {
+          description: 'Hán Tự & Ngữ Pháp Studio - Backup Data',
+          public: false,
+          files: {
+            [GIST_BACKUP_FILENAME]: {
+              content: JSON.stringify({
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                vocab: state.vocab,
+                grammar: state.grammar,
+                topics: state.topics
+              }, null, 2)
+            }
+          }
+        };
+
+        const url = gistId
+          ? `https://api.github.com/gists/${encodeURIComponent(gistId)}`
+          : 'https://api.github.com/gists';
+        const method = gistId ? 'PATCH' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.message || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        if (data?.id) {
+          localStorage.setItem(STORAGE_KEY_GIST_ID, data.id);
+          const gistIdInput = document.getElementById('gist-id-input');
+          if (gistIdInput) gistIdInput.value = data.id;
+        }
+        updateGistSyncStatusUI();
+        localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
+        localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
+        updateBackupReminderUI();
+        showToast(`Đã đẩy dữ liệu lên Gist thành công (${state.vocab.length} từ, ${state.grammar.length} ngữ pháp)!`, 'success');
+      } catch (err) {
+        showToast(`Lỗi đẩy dữ liệu lên Gist: ${err.message || 'Không thể kết nối GitHub'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    async function pullDataFromGist() {
+      const { token, gistId } = saveGistConfigFromInputs(true);
+      if (!gistId) {
+        showToast('Vui lòng nhập Gist ID để kéo dữ liệu về máy.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-gist-pull');
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang kéo...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const headers = { 'Accept': 'application/vnd.github+json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, { headers });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.message || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const fileObj = data?.files?.[GIST_BACKUP_FILENAME] || Object.values(data?.files || {})[0];
+        if (!fileObj || !fileObj.content) {
+          throw new Error('Không tìm thấy file dữ liệu hợp lệ trong Gist này.');
+        }
+
+        const parsed = JSON.parse(fileObj.content);
+        if (!parsed || !Array.isArray(parsed.vocab) || !Array.isArray(parsed.grammar)) {
+          throw new Error('Dữ liệu trong Gist không đúng định dạng.');
+        }
+
+        const pullMode = document.getElementById('gist-pull-mode')?.value === 'overwrite' ? 'overwrite' : 'merge';
+        const modeDesc = pullMode === 'merge'
+          ? 'Gộp thông minh với dữ liệu hiện tại (giữ tiến độ SRS/đã học cao hơn)?'
+          : 'Ghi đè toàn bộ dữ liệu hiện tại trên máy?';
+
+        openConfirm(
+          'Kéo dữ liệu từ GitHub Gist',
+          `Tìm thấy ${parsed.vocab.length} từ vựng và ${parsed.grammar.length} cấu trúc ngữ pháp trên Gist. ${modeDesc}`,
+          () => {
+            if (pullMode === 'overwrite') {
+              state.vocab = parsed.vocab.filter(v => v && v.hanzi).map(normalizeVocabItem);
+              state.grammar = parsed.grammar
+                .filter(g => g && (g.name || g.title || g.formula || g.pattern))
+                .map(normalizeGrammarItem);
+              if (Array.isArray(parsed.topics)) {
+                state.topics = Array.from(new Set(parsed.topics.map(t => String(t).trim()).filter(Boolean)));
+              } else {
+                const extracted = state.vocab.map(v => v.topic).filter(Boolean);
+                state.topics = Array.from(new Set([...DEFAULT_TOPICS, ...extracted]));
+              }
+            } else {
+              // Smart merge: keep higher SRS/learned progress
+              if (Array.isArray(parsed.topics)) {
+                parsed.topics.forEach(t => {
+                  const name = String(t || '').trim();
+                  if (name && !state.topics.includes(name)) state.topics.push(name);
+                });
+              }
+              parsed.vocab.forEach(rawItem => {
+                if (!rawItem || !rawItem.hanzi) return;
+                const norm = normalizeVocabItem(rawItem);
+                if (norm.topic && !state.topics.includes(norm.topic)) state.topics.push(norm.topic);
+                const existingIdx = state.vocab.findIndex(v =>
+                  (rawItem.id && v.id === rawItem.id) || v.hanzi.trim() === norm.hanzi
+                );
+                if (existingIdx !== -1) {
+                  const ex = state.vocab[existingIdx];
+                  state.vocab[existingIdx] = {
+                    ...ex,
+                    pinyin: norm.pinyin || ex.pinyin,
+                    meaning: norm.meaning || ex.meaning,
+                    note: norm.note || ex.note,
+                    pos: norm.pos || ex.pos,
+                    topic: norm.topic || ex.topic,
+                    hsk: norm.hsk || ex.hsk,
+                    lesson: norm.lesson || ex.lesson,
+                    learned: Boolean(ex.learned) || Boolean(norm.learned),
+                    srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(norm.srsLevel) || 0),
+                    correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(norm.correctStreak) || 0),
+                    nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
+                    wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0)
+                  };
+                } else {
+                  state.vocab.push(norm);
+                }
+              });
+              parsed.grammar.forEach(rawG => {
+                if (!rawG || (!rawG.name && !rawG.title && !rawG.formula && !rawG.pattern)) return;
+                const normG = normalizeGrammarItem(rawG);
+                const existingIdx = state.grammar.findIndex(g =>
+                  (rawG.id && g.id === rawG.id) ||
+                  (normalizeChinese(g.formula) === normalizeChinese(normG.formula) &&
+                   g.name.trim().toLowerCase() === normG.name.toLowerCase())
+                );
+                if (existingIdx !== -1) {
+                  const exG = state.grammar[existingIdx];
+                  state.grammar[existingIdx] = {
+                    ...exG,
+                    ...normG,
+                    id: exG.id,
+                    learned: Boolean(exG.learned) || Boolean(normG.learned),
+                    sentences: normG.sentences.length > 0 ? normG.sentences : (exG.sentences || [])
+                  };
+                } else {
+                  state.grammar.push(normG);
+                }
+              });
+            }
+            saveVocab();
+            saveGrammar();
+            saveTopics();
+            renderTopicSelects();
+            renderLessonSelects();
+            renderVocabList();
+            renderGrammarList();
+            updateBadges();
+            updateSrsDueButtonUI();
+            updateBackupReminderUI();
+            updateGistSyncStatusUI();
+            closeGistSyncModal();
+            showToast(
+              pullMode === 'merge'
+                ? `Đã gộp thông minh dữ liệu từ Gist (tổng ${state.vocab.length} từ, ${state.grammar.length} ngữ pháp)!`
+                : `Đã khôi phục ${state.vocab.length} từ vựng & ${state.grammar.length} ngữ pháp từ Gist!`,
+              'success'
+            );
+          }
+        );
+      } catch (err) {
+        showToast(`Lỗi kéo dữ liệu từ Gist: ${err.message || 'Không thể đọc Gist'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    // =========================================================================
+    // 3A. HYBRID OPENROUTER AI HELPER (10s TIMEOUT + FREE MODEL DISCOVERY)
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem(STORAGE_KEY_THEME);
+      if (saved === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+    }
+
+    function updateVocabProgressStats() {
+      const textEl = document.getElementById('vocab-progress-text');
+      const fillEl = document.getElementById('vocab-progress-fill');
+      const hskEl = document.getElementById('vocab-hsk-stats');
+      if (!textEl || !fillEl || !hskEl) return;
+
+      const total = state.vocab.length;
+      const learnedCount = state.vocab.filter(v => Boolean(v.learned)).length;
+      const percent = total > 0 ? Math.round((learnedCount / total) * 100) : 0;
+
+      textEl.textContent = `Đã thuộc: ${learnedCount} / ${total} từ (${percent}%)`;
+      fillEl.style.width = `${percent}%`;
+
+      const hskCounts = {};
+      ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].forEach(lvl => {
+        hskCounts[lvl] = 0;
+      });
+      state.vocab.forEach(v => {
+        if (v.hsk && Object.prototype.hasOwnProperty.call(hskCounts, v.hsk)) {
+          hskCounts[v.hsk]++;
+        }
+      });
+
+      const badges = Object.entries(hskCounts)
+        .filter(([, count]) => count > 0)
+        .map(([lvl, count]) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">${escapeHtml(lvl)}: ${count}</span>`);
+
+      hskEl.innerHTML = badges.join('');
+    }
+
+    function updateGrammarProgressStats() {
+      const textEl = document.getElementById('grammar-progress-text');
+      const fillEl = document.getElementById('grammar-progress-fill');
+      if (!textEl || !fillEl) return;
+
+      const total = state.grammar.length;
+      const learnedCount = state.grammar.filter(g => Boolean(g.learned)).length;
+      const percent = total > 0 ? Math.round((learnedCount / total) * 100) : 0;
+
+      textEl.textContent = `Đã thuộc: ${learnedCount} / ${total} cấu trúc (${percent}%)`;
+      fillEl.style.width = `${percent}%`;
+    }
+
+    function updateBadges() {
+      document.getElementById('badge-vocab-count').textContent = state.vocab.length;
+      document.getElementById('badge-grammar-count').textContent = state.grammar.length;
+      updateVocabProgressStats();
+      updateGrammarProgressStats();
+    }
+
+    // =========================================================================
+    // 5. TAB 1: KHO TỪ VỰNG & QUẢN LÝ CHỦ ĐỀ
+    // =========================================================================
+    function markVocabAddedForBackup(count = 1) {
+      if (count <= 0) return;
+      const current = Number(localStorage.getItem(STORAGE_KEY_UNBACKED_COUNT) || '0') || 0;
+      localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, String(current + count));
+      if (!localStorage.getItem(STORAGE_KEY_LAST_BACKUP)) {
+        localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
+      }
+      updateBackupReminderUI();
+    }
+
+    function updateBackupReminderUI() {
+      const btn = document.getElementById('btn-export');
+      const dot = document.getElementById('export-reminder-dot');
+      if (!btn || !dot) return;
+
+      const lastBackupTs = Number(localStorage.getItem(STORAGE_KEY_LAST_BACKUP) || '0') || 0;
+      const unbackedCount = Number(localStorage.getItem(STORAGE_KEY_UNBACKED_COUNT) || '0') || 0;
+      const daysSince = lastBackupTs > 0 ? Math.floor((Date.now() - lastBackupTs) / (24 * 60 * 60 * 1000)) : 0;
+
+      const needBackup = state.vocab.length > 0 && (unbackedCount >= 20 || (lastBackupTs > 0 && daysSince >= 7));
+      dot.classList.toggle('hidden', !needBackup);
+      if (needBackup) {
+        const reasons = [];
+        if (unbackedCount >= 20) reasons.push(`${unbackedCount} từ mới chưa sao lưu`);
+        if (daysSince >= 7) reasons.push(`${daysSince} ngày chưa sao lưu`);
+        btn.title = `Nhắc nhở sao lưu JSON (${reasons.join(', ')})`;
+      } else {
+        btn.title = 'Xuất dữ liệu JSON';
+      }
+    }
+
+    function handleExportJSON() {
+      const payload = {
+        app: 'HanziGrammarStudio',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        topics: state.topics,
+        vocab: state.vocab,
+        grammar: state.grammar
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hanzi-grammar-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
       localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
+      localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
+      updateBackupReminderUI();
+      showToast('Đã xuất tệp sao lưu JSON!', 'success');
     }
-    updateBackupReminderUI();
-  } catch (_) {
-    state.vocab = STARTER_VOCAB.map(normalizeVocabItem);
-    state.grammar = STARTER_GRAMMAR.map(normalizeGrammarItem);
-    state.topics = [...DEFAULT_TOPICS];
-  }
-}
 
-// =========================================================================
-// 4. UI FEEDBACK, THEME & CHINESE TTS
-// =========================================================================
-let toastTimeout = null;
-export function showToast(message, type = 'info') {
-  const toast = document.getElementById('toast');
-  const icon = document.getElementById('toast-icon');
-  const msg = document.getElementById('toast-message');
-  if (!toast || !icon || !msg) return;
-
-  const styles = {
-    success: 'bg-emerald-600 text-white',
-    error: 'bg-rose-600 text-white',
-    info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-  };
-  const icons = {
-    success: 'check-circle-2',
-    error: 'alert-circle',
-    info: 'info'
-  };
-
-  toast.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium transition-all duration-300 ${styles[type] || styles.info}`;
-  icon.setAttribute('data-lucide', icons[type] || 'info');
-  msg.textContent = message;
-  toast.classList.remove('hidden');
-  if (window.lucide) window.lucide.createIcons({ root: toast });
-
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    toast.classList.add('hidden');
-  }, type === 'error' ? 5500 : 3000);
-}
-
-export function openConfirm(title, message, onConfirm) {
-  const modal = document.getElementById('confirm-modal');
-  document.getElementById('confirm-title').textContent = title;
-  document.getElementById('confirm-message').textContent = message;
-  modal.classList.remove('hidden');
-
-  const btnOk = document.getElementById('confirm-ok');
-  const btnCancel = document.getElementById('confirm-cancel');
-
-  const cleanup = () => {
-    modal.classList.add('hidden');
-    btnOk.onclick = null;
-    btnCancel.onclick = null;
-  };
-
-  btnCancel.onclick = cleanup;
-  btnOk.onclick = () => {
-    cleanup();
-    onConfirm();
-  };
-}
-
-export function initTheme() {
-  const saved = localStorage.getItem(STORAGE_KEY_THEME);
-  if (saved === 'dark') {
-    document.documentElement.classList.add('dark');
-  } else {
-    document.documentElement.classList.remove('dark');
-  }
-}
-
-export function toggleTheme() {
-  const isDark = document.documentElement.classList.toggle('dark');
-  localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
-}
-
-let preferredChineseVoice = null;
-
-function selectBestChineseVoice() {
-  if (!('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  if (voices.length === 0) return null;
-  const zhVoices = voices.filter(v => String(v.lang || '').toLowerCase().startsWith('zh'));
-  if (zhVoices.length === 0) return null;
-
-  const priorityKeywords = ['xiaoxiao', 'yunxi', 'google 普通话', 'tingting'];
-  for (const kw of priorityKeywords) {
-    const found = zhVoices.find(v => String(v.name || '').toLowerCase().includes(kw));
-    if (found) {
-      preferredChineseVoice = found;
-      return found;
+    function handleExportTXT() {
+      if (state.vocab.length === 0) {
+        showToast('Kho từ vựng đang trống, chưa có từ để xuất TXT.', 'info');
+        return;
+      }
+      const lines = state.vocab.map(v => [
+        v.hanzi || '-',
+        v.pinyin || '-',
+        v.meaning || '-',
+        (v.pos || v.slot) || '-',
+        v.topic || '-',
+        v.hsk || '-',
+        v.lesson || '-'
+      ].join(' | '));
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hanzi-vocab-${new Date().toISOString().slice(0, 10)}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Đã xuất ${lines.length} từ vựng ra tệp TXT!`, 'success');
     }
-  }
-  const zhCN = zhVoices.find(v => String(v.lang || '').toLowerCase().includes('zh-cn'));
-  preferredChineseVoice = zhCN || zhVoices[0];
-  return preferredChineseVoice;
-}
 
-if ('speechSynthesis' in window) {
-  selectBestChineseVoice();
-  if (typeof window.speechSynthesis.addEventListener === 'function') {
-    window.speechSynthesis.addEventListener('voiceschanged', selectBestChineseVoice);
-  } else {
-    window.speechSynthesis.onvoiceschanged = selectBestChineseVoice;
-  }
-}
+    function handleImportJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          const incomingTopics = Array.isArray(data?.topics) ? data.topics : null;
+          const incomingVocab = Array.isArray(data?.vocab)
+            ? data.vocab
+            : (Array.isArray(data?.vocabulary) ? data.vocabulary : null);
+          const incomingGrammar = Array.isArray(data?.grammar) ? data.grammar : null;
 
-export function speakChinese(text) {
-  const clean = String(text || '').trim();
-  if (!clean) return;
-  if (!('speechSynthesis' in window)) {
-    showToast('Trình duyệt của bạn không hỗ trợ phát âm Web Speech API.', 'info');
-    return;
-  }
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(clean);
-  const voice = preferredChineseVoice || selectBestChineseVoice();
-  if (voice) {
-    utter.voice = voice;
-    utter.lang = voice.lang || 'zh-CN';
-  } else {
-    utter.lang = 'zh-CN';
-  }
-  utter.rate = 0.9;
-  window.speechSynthesis.speak(utter);
-}
+          if (!incomingVocab && !incomingGrammar && !incomingTopics) {
+            throw new Error('Invalid format');
+          }
 
-window.speakChinese = speakChinese;
+          if (incomingTopics) {
+            incomingTopics.forEach(t => {
+              const name = String(t || '').trim();
+              if (name && !state.topics.includes(name)) state.topics.push(name);
+            });
+            saveTopics();
+          }
+
+          let vocabAdded = 0;
+          let vocabUpdated = 0;
+          if (incomingVocab) {
+            incomingVocab.forEach(item => {
+              if (!item || !item.hanzi) return;
+              const normalizedVocab = normalizeVocabItem(item);
+              if (normalizedVocab.topic && !state.topics.includes(normalizedVocab.topic)) {
+                state.topics.push(normalizedVocab.topic);
+              }
+              const hanziTrim = normalizedVocab.hanzi;
+
+              const existingIdx = state.vocab.findIndex(v =>
+                (item.id && v.id === item.id) || v.hanzi.trim() === hanziTrim
+              );
+
+              if (existingIdx !== -1) {
+                state.vocab[existingIdx] = {
+                  ...state.vocab[existingIdx],
+                  ...normalizedVocab,
+                  id: state.vocab[existingIdx].id,
+                  learned: item.learned !== undefined ? Boolean(item.learned) : Boolean(state.vocab[existingIdx].learned)
+                };
+                vocabUpdated++;
+              } else {
+                state.vocab.push(normalizedVocab);
+                vocabAdded++;
+              }
+            });
+            saveTopics();
+            saveVocab();
+            renderTopicSelects();
+            renderVocabList();
+          } else if (incomingTopics) {
+            renderTopicSelects();
+          }
+
+          let grammarAdded = 0;
+          let grammarUpdated = 0;
+          if (incomingGrammar) {
+            incomingGrammar.forEach(item => {
+              if (!item || (!item.name && !item.title && !item.formula && !item.pattern)) return;
+              const normalizedGrammar = normalizeGrammarItem(item);
+
+              const existingIdx = state.grammar.findIndex(g =>
+                (item.id && g.id === item.id) ||
+                (normalizeChinese(g.formula) === normalizeChinese(normalizedGrammar.formula) &&
+                 g.name.trim().toLowerCase() === normalizedGrammar.name.toLowerCase())
+              );
+
+              if (existingIdx !== -1) {
+                state.grammar[existingIdx] = {
+                  ...state.grammar[existingIdx],
+                  ...normalizedGrammar,
+                  id: state.grammar[existingIdx].id,
+                  learned: item.learned !== undefined ? Boolean(item.learned) : Boolean(state.grammar[existingIdx].learned)
+                };
+                grammarUpdated++;
+              } else {
+                state.grammar.push(normalizedGrammar);
+                grammarAdded++;
+              }
+            });
+            saveGrammar();
+            renderGrammarList();
+            if (state.activeTab === 'practice') renderPracticeSelector();
+          }
+
+          const parts = [];
+          if (incomingVocab) parts.push(`Từ vựng (+${vocabAdded}, cập nhật ${vocabUpdated})`);
+          if (incomingGrammar) parts.push(`Ngữ pháp (+${grammarAdded}, cập nhật ${grammarUpdated})`);
+          showToast(`Đã gộp dữ liệu: ${parts.join(' • ')}!`, 'success');
+        } catch (err) {
+          showToast('Tệp JSON không hợp lệ.', 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function calcChineseMatchScore(spokenStr, targetStr) {
+      const s = normalizeChinese(spokenStr);
+      const t = normalizeChinese(targetStr);
+      if (!t) return null;
+      if (!s) return 0;
+      if (s === t) return 100;
+      const tChars = Array.from(t);
+      const sChars = Array.from(s);
+      let matched = 0;
+      const used = new Array(sChars.length).fill(false);
+      for (const ch of tChars) {
+        const idx = sChars.findIndex((c, i) => !used[i] && c === ch);
+        if (idx !== -1) {
+          used[idx] = true;
+          matched++;
+        }
+      }
+      return Math.round((matched / Math.max(tChars.length, sChars.length)) * 100);
+    }
+
+    function startChineseSpeechRecognition({ targetHanzi, resultEl, buttonEl }) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast('Trình duyệt của bạn chưa hỗ trợ nhận diện giọng nói (SpeechRecognition). Hãy thử Google Chrome hoặc Edge.', 'info');
+        return;
+      }
+
+      if (activeSpeechRec) {
+        try { activeSpeechRec.abort(); } catch (_) {}
+        activeSpeechRec = null;
+      }
+
+      const rec = new SpeechRec();
+      activeSpeechRec = rec;
+      rec.lang = 'zh-CN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+
+      const origHtml = buttonEl ? buttonEl.innerHTML : '';
+      if (buttonEl) {
+        buttonEl.disabled = true;
+        buttonEl.classList.add('ring-2', 'ring-rose-400', 'animate-pulse');
+      }
+      if (resultEl) {
+        resultEl.classList.remove('hidden');
+        resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        resultEl.textContent = 'Đang nghe tiếng Trung (zh-CN)... Hãy đọc rõ ràng.';
+      }
+
+      const cleanup = () => {
+        if (activeSpeechRec === rec) activeSpeechRec = null;
+        if (buttonEl) {
+          buttonEl.disabled = false;
+          buttonEl.classList.remove('ring-2', 'ring-rose-400', 'animate-pulse');
+          if (origHtml) buttonEl.innerHTML = origHtml;
+        }
+      };
+
+      rec.onresult = (event) => {
+        const alts = Array.from(event.results[0] || []).map(r => String(r.transcript || '').trim()).filter(Boolean);
+        let bestText = alts[0] || '';
+        let bestScore = targetHanzi ? calcChineseMatchScore(bestText, targetHanzi) : null;
+
+        if (targetHanzi && alts.length > 1) {
+          for (const alt of alts) {
+            const sc = calcChineseMatchScore(alt, targetHanzi);
+            if (sc !== null && (bestScore === null || sc > bestScore)) {
+              bestScore = sc;
+              bestText = alt;
+            }
+          }
+        }
+
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          if (!targetHanzi) {
+            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300';
+            resultEl.innerHTML = `Bạn vừa nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText || '—')}</strong>`;
+          } else if (bestScore === 100) {
+            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+            resultEl.innerHTML = `Chuẩn xác (Khớp 100%)! Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText)}</strong>`;
+          } else if (bestScore >= 60) {
+            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
+            resultEl.innerHTML = `Gần đúng (Khớp ${bestScore}%). Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText)}</strong> • Mẫu: <strong class="font-hanzi">${escapeHtml(targetHanzi)}</strong>`;
+          } else {
+            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+            resultEl.innerHTML = `Chưa khớp (${bestScore}%). Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText || '—')}</strong> • Mẫu: <strong class="font-hanzi">${escapeHtml(targetHanzi)}</strong>`;
+          }
+        }
+        cleanup();
+      };
+
+      rec.onerror = (event) => {
+        const errCode = event?.error || '';
+        const msg = errCode === 'not-allowed'
+          ? 'Bạn chưa cấp quyền Micro cho trình duyệt.'
+          : errCode === 'no-speech'
+            ? 'Không nghe thấy giọng nói. Hãy thử đọc lại gần micro hơn.'
+            : `Lỗi nhận diện giọng nói: ${errCode || 'không xác định'}.`;
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+          resultEl.textContent = msg;
+        } else {
+          showToast(msg, 'info');
+        }
+        cleanup();
+      };
+
+      rec.onend = cleanup;
+
+      try {
+        rec.start();
+      } catch (err) {
+        cleanup();
+        showToast('Không thể khởi động Micro. Vui lòng thử lại.', 'error');
+      }
+    }
+

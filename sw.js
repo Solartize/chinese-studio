@@ -34,6 +34,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) {
+    // For CDN assets (Tailwind, Lucide, HanziWriter, Google Fonts), try network then cache
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -48,6 +49,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first for same-origin app files so updates arrive promptly, with offline cache fallback
   event.respondWith(
     fetch(req)
       .then((res) => {

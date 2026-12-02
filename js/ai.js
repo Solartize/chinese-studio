@@ -1,200 +1,764 @@
-import {
-  STORAGE_KEY_API_KEY,
-  OPENROUTER_MODELS_CACHE_KEY
-} from './storage.js';
-
-export function getApiKey() {
-  return (localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
-}
-
-export function updateApiKeyStatusUI() {
-  const key = getApiKey();
-  const indicator = document.getElementById('api-key-indicator');
-  const modalStatus = document.getElementById('api-key-modal-status');
-  const deleteBtn = document.getElementById('btn-api-key-delete');
-
-  if (indicator) {
-    indicator.className = `w-2 h-2 rounded-full ${key ? 'bg-emerald-500' : 'bg-rose-500'}`;
-  }
-  if (modalStatus) {
-    if (key) {
-      const masked = key.length > 10 ? `${key.slice(0, 8)}...${key.slice(-4)}` : '••••••••';
-      modalStatus.textContent = `Đã lưu OpenRouter API Key (${masked})`;
-      modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
-    } else {
-      modalStatus.textContent = 'Chưa có OpenRouter API Key. Vui lòng dán Key để dùng AI (mô hình miễn phí).';
-      modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
-    }
-  }
-  if (deleteBtn) {
-    deleteBtn.classList.toggle('hidden', !key);
-  }
-}
-
-export function openApiKeyModal() {
-  const modal = document.getElementById('api-key-modal');
-  const input = document.getElementById('api-key-input');
-  input.value = getApiKey();
-  input.type = 'password';
-  updateApiKeyStatusUI();
-  modal.classList.remove('hidden');
-  setTimeout(() => input.focus(), 50);
-}
-
-export function closeApiKeyModal() {
-  document.getElementById('api-key-modal')?.classList.add('hidden');
-}
-
-export function extractJSONFromText(rawText) {
-  const cleaned = String(rawText || '').trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch (_) {
-    const startArr = cleaned.indexOf('[');
-    const startObj = cleaned.indexOf('{');
-    const start = (startArr !== -1 && (startObj === -1 || startArr < startObj)) ? startArr : startObj;
-    const end = start === startArr ? cleaned.lastIndexOf(']') : cleaned.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
-    }
-    throw new Error('Invalid JSON');
-  }
-}
-
-export async function fetchOpenRouterFreeModels() {
-  const priorityOrder = ['qwen', 'deepseek', 'gemma', 'llama', 'mistral'];
-  const excludedKeywords = ['toolcall', 'guard', 'moderation', 'embed', 'rerank', 'whisper', 'tts', 'image', 'vl'];
-  const ONE_HOUR_MS = 3600 * 1000;
-
-  try {
-    const cachedRaw = sessionStorage.getItem(OPENROUTER_MODELS_CACHE_KEY);
-    if (cachedRaw) {
-      const cached = JSON.parse(cachedRaw);
-      if (cached && Array.isArray(cached.models) && cached.models.length > 0 && (Date.now() - cached.timestamp) < ONE_HOUR_MS) {
-        return cached.models;
+﻿// ==================== MODULE: OPENROUTER AI HELPERS ====================
+    function extractJSONFromText(rawText) {
+      const cleaned = String(rawText || '').trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+      try {
+        return JSON.parse(cleaned);
+      } catch (_) {
+        const startArr = cleaned.indexOf('[');
+        const startObj = cleaned.indexOf('{');
+        const start = (startArr !== -1 && (startObj === -1 || startArr < startObj)) ? startArr : startObj;
+        const end = start === startArr ? cleaned.lastIndexOf(']') : cleaned.lastIndexOf('}');
+        if (start !== -1 && end > start) {
+          return JSON.parse(cleaned.slice(start, end + 1));
+        }
+        throw new Error('Invalid JSON');
       }
     }
-  } catch (_) {}
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/models', { signal: controller.signal });
-    if (!res.ok) throw new Error(`Không thể tải danh sách model (HTTP ${res.status})`);
-    const data = await res.json();
-    const allModels = Array.isArray(data?.data) ? data.data : [];
+    function debounce(fn, delay = 200) {
+      let timer = null;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
 
-    const freeModels = allModels.filter(m => {
-      const id = String(m?.id || '').toLowerCase();
-      if (!id.endsWith(':free')) return false;
-      return !excludedKeywords.some(kw => id.includes(kw));
-    });
+    let cachedChineseVoice = null;
+    function pickBestChineseVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (voices.length === 0) return null;
+      const zhCnVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('zh-cn') || (v.lang || '').toLowerCase() === 'zh_cn');
+      const zhVoices = zhCnVoices.length > 0 ? zhCnVoices : voices.filter(v => (v.lang || '').toLowerCase().startsWith('zh'));
+      if (zhVoices.length === 0) return null;
+      const preferred = zhVoices.find(v => /xiaoxiao|google|普通话|mandarin|natural/i.test(v.name || ''));
+      cachedChineseVoice = preferred || zhVoices[0];
+      return cachedChineseVoice;
+    }
 
-    const getPriority = (id) => {
-      const lower = id.toLowerCase();
-      const idx = priorityOrder.findIndex(kw => lower.includes(kw));
-      return idx === -1 ? priorityOrder.length : idx;
+    if ('speechSynthesis' in window && typeof window.speechSynthesis.addEventListener === 'function') {
+      window.speechSynthesis.addEventListener('voiceschanged', () => {
+        pickBestChineseVoice();
+      });
+    }
+
+    function updateSpeechRateButtonsUI() {
+      const label = state.speechRate === 0.75 ? '0.75x' : '1.0x';
+      document.querySelectorAll('.btn-speech-rate').forEach(btn => {
+        btn.textContent = label;
+      });
+    }
+
+    function toggleSpeechRate() {
+      state.speechRate = state.speechRate === 0.75 ? 1.0 : 0.75;
+      localStorage.setItem(STORAGE_KEY_SPEECH_RATE, String(state.speechRate));
+      updateSpeechRateButtonsUI();
+    }
+
+    window.speakChinese = function(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      if (!('speechSynthesis' in window)) {
+        showToast('Trình duyệt của bạn không hỗ trợ phát âm Web Speech API.', 'info');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = 'zh-CN';
+      const voice = cachedChineseVoice || pickBestChineseVoice();
+      if (voice) utter.voice = voice;
+      utter.rate = Number(state.speechRate) || 1.0;
+      window.speechSynthesis.speak(utter);
     };
 
-    freeModels.sort((a, b) => getPriority(a.id) - getPriority(b.id));
-    const modelIds = freeModels.map(m => m.id).filter(Boolean);
-    if (!modelIds.includes('openrouter/free')) modelIds.push('openrouter/free');
+    async function fetchOpenRouterFreeModels() {
+      const priorityOrder = ['qwen', 'deepseek', 'gemma', 'llama', 'mistral'];
+      const excludedKeywords = ['toolcall', 'guard', 'moderation', 'embed', 'rerank', 'whisper', 'tts', 'image', 'vl'];
+      const ONE_HOUR_MS = 3600 * 1000;
 
-    try {
-      sessionStorage.setItem(OPENROUTER_MODELS_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), models: modelIds }));
-    } catch (_) {}
+      try {
+        const cachedRaw = sessionStorage.getItem(OPENROUTER_MODELS_CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached && Array.isArray(cached.models) && cached.models.length > 0 && (Date.now() - cached.timestamp) < ONE_HOUR_MS) {
+            return cached.models;
+          }
+        }
+      } catch (_) {}
 
-    return modelIds;
-  } catch (_) {
-    return [
-      'qwen/qwen3-235b-a22b:free',
-      'deepseek/deepseek-chat-v3-0324:free',
-      'google/gemma-3-27b-it:free',
-      'meta-llama/llama-3.3-70b-instruct:free',
-      'openrouter/free'
-    ];
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/models', { signal: controller.signal });
+        if (!res.ok) throw new Error(`Không thể tải danh sách model (HTTP ${res.status})`);
+        const json = await res.json();
+        const list = Array.isArray(json?.data) ? json.data : [];
 
-export async function callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey, timeoutMs = 15000) {
-  const candidates = await fetchOpenRouterFreeModels();
-  const modelsToTry = candidates.slice(0, 6);
-  let lastError = null;
+        const freeModels = list
+          .filter(m => {
+            if (Number(m?.pricing?.prompt) !== 0 || Number(m?.pricing?.completion) !== 0 || !m?.id) return false;
+            const idLower = m.id.toLowerCase();
+            return !excludedKeywords.some(kw => idLower.includes(kw));
+          })
+          .sort((a, b) => {
+            const idA = a.id.toLowerCase();
+            const idB = b.id.toLowerCase();
+            const rankA = priorityOrder.findIndex(k => idA.includes(k));
+            const rankB = priorityOrder.findIndex(k => idB.includes(k));
+            const normA = rankA === -1 ? 99 : rankA;
+            const normB = rankB === -1 ? 99 : rankB;
+            return normA - normB;
+          })
+          .slice(0, 5)
+          .map(m => m.id);
 
-  for (const modelId of modelsToTry) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'HTTP-Referer': window.location.href,
-          'X-Title': 'Hanzi & Grammar Studio'
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ],
-          temperature: 0.4
-        })
+        if (freeModels.length === 0) {
+          throw new Error('Không tìm thấy model chat miễn phí phù hợp trên OpenRouter.');
+        }
+        try {
+          sessionStorage.setItem(OPENROUTER_MODELS_CACHE_KEY, JSON.stringify({
+            timestamp: Date.now(),
+            models: freeModels
+          }));
+        } catch (_) {}
+        return freeModels;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    async function callOpenRouterFreeJSON(systemInstruction, prompt, apiKey, timeoutMs = 15000) {
+      const models = await fetchOpenRouterFreeModels();
+      let lastErr = null;
+
+      for (const model of models.slice(0, 5)) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+          const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${apiKey}`,
+              'HTTP-Referer': window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://localhost',
+              'X-Title': 'Hanzi & Grammar Studio'
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: 'system', content: systemInstruction },
+                { role: 'user', content: prompt }
+              ],
+              temperature: 0.5
+            }),
+            signal: controller.signal
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const errMsg = errData?.error?.message || `HTTP ${res.status} ${res.statusText || ''}`.trim();
+            throw new Error(`${model}: ${errMsg}`);
+          }
+
+          const data = await res.json();
+          const content = data?.choices?.[0]?.message?.content;
+          if (!content) throw new Error(`${model}: API không trả về nội dung hợp lệ.`);
+          return extractJSONFromText(content);
+        } catch (err) {
+          lastErr = (err && err.name === 'AbortError')
+            ? new Error(`${model}: Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`)
+            : err;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+
+      throw lastErr || new Error('Cả 5 model miễn phí trên OpenRouter đều thất bại.');
+    }
+
+    async function generateSentencesWithOpenRouter(grammar, apiKey) {
+      const title = String(grammar.title || grammar.name || '').trim();
+      const meaning = String(grammar.meaning || title).trim();
+      const formula = String(grammar.formula || grammar.pattern || '').trim();
+      const note = String(grammar.note || '').trim();
+
+      const prompt = `Hãy tạo đúng 5 câu tiếng Việt tự nhiên và 5 đáp án dịch tiếng Trung giản thể chuẩn xác cho cấu trúc ngữ pháp sau:
+- Tên cấu trúc (title): ${title}
+- Nghĩa / khuôn câu (meaning): ${meaning}
+- Công thức tiếng Trung (formula): ${formula}
+${note ? `- Ghi chú: ${note}` : ''}
+
+Chỉ trả về duy nhất mảng JSON gồm 5 phần tử theo định dạng:
+[{"vi": "...", "zh": "..."}]
+Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
+
+      const parsed = await callOpenRouterFreeJSON(
+        'Bạn là giáo viên dạy tiếng Trung chuyên nghiệp cho người Việt. Luôn trả về JSON hợp lệ.',
+        prompt,
+        apiKey,
+        15000
+      );
+
+      const valid = Array.isArray(parsed)
+        ? parsed.filter(item => item && typeof item.vi === 'string' && typeof item.zh === 'string' && item.vi.trim() && item.zh.trim())
+        : [];
+      if (valid.length === 0) {
+        throw new Error('AI không trả về danh sách câu hợp lệ.');
+      }
+      return valid.slice(0, 5).map(item => ({ vi: item.vi.trim(), zh: item.zh.trim() }));
+    }
+
+    // =========================================================================
+    // 4. THEME & NAVIGATION
+    // =========================================================================
+    async function handleVocabAIFill() {
+      const hanziInput = document.getElementById('vocab-hanzi');
+      const hanzi = hanziInput?.value.trim() || '';
+      if (!hanzi) {
+        showToast('Vui lòng nhập Hán tự trước khi dùng AI điền nhanh.', 'info');
+        hanziInput?.focus();
+        return;
+      }
+
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-vocab-ai-fill');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>Đang điền...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là trợ lý từ điển tiếng Trung. Chỉ trả về đúng 1 JSON object hợp lệ, không giải thích thêm, không markdown.';
+        const userPrompt = `Phân tích từ/cụm từ tiếng Trung "${hanzi}" và trả về JSON với đúng các trường:
+{
+  "pinyin": "pinyin có dấu thanh đầy đủ",
+  "meaning": "nghĩa tiếng Việt ngắn gọn, tự nhiên",
+  "pos": "chọn đúng 1 trong: Danh từ, Động từ, Tính từ, Trạng từ, Đại từ, Lượng từ, Cụm từ",
+  "hsk": "chọn từ HSK 1 đến HSK 6 (nếu không thuộc HSK 1-6 thì để chuỗi rỗng)",
+  "note": "mẹo nhớ chiết tự bộ thủ ngắn gọn bằng tiếng Việt"
+}`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey);
+        if (res?.pinyin) document.getElementById('vocab-pinyin').value = String(res.pinyin).trim();
+        if (res?.meaning) document.getElementById('vocab-meaning').value = String(res.meaning).trim();
+
+        const normalizedPos = normalizePosLabel(res?.pos || '');
+        const validPos = ['Danh từ', 'Động từ', 'Tính từ', 'Trạng từ', 'Đại từ', 'Lượng từ', 'Cụm từ'];
+        if (validPos.includes(normalizedPos)) {
+          document.getElementById('vocab-pos').value = normalizedPos;
+        }
+
+        const normalizedHsk = normalizeHskValue(res?.hsk || '');
+        if (normalizedHsk) {
+          document.getElementById('vocab-hsk').value = normalizedHsk;
+        }
+
+        if (res?.note) document.getElementById('vocab-note').value = String(res.note).trim();
+        showToast(`AI đã điền thông tin cho "${hanzi}". Hãy kiểm tra lại trước khi lưu!`, 'success');
+      } catch (err) {
+        showToast(`Lỗi AI điền nhanh: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    window.deleteVocab = function(id) {
+      const item = state.vocab.find(v => v.id === id);
+      if (!item) return;
+      openConfirm('Xóa Hán tự', `Bạn có chắc muốn xóa "${item.hanzi}" khỏi kho từ vựng?`, () => {
+        state.vocab = state.vocab.filter(v => v.id !== id);
+        state.selectedVocabIds.delete(id);
+        saveVocab();
+        renderLessonSelects();
+        renderVocabList();
+        updateQuizDeckInfoUI();
+        showToast(`Đã xóa "${item.hanzi}".`, 'info');
+      });
+    };
+
+    // =========================================================================
+    // 6. TAB 2: ÔN TẬP HÁN TỰ (HANZI QUIZ)
+    // =========================================================================
+    async function handleGrammarAIFill() {
+      const formulaInput = document.getElementById('grammar-formula');
+      const formula = formulaInput?.value.trim() || '';
+      if (!formula) {
+        showToast('Vui lòng nhập công thức tổng quát tiếng Trung trước khi dùng AI điền nhanh.', 'info');
+        formulaInput?.focus();
+        return;
+      }
+
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-grammar-ai-fill');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>Đang điền...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung giàu kinh nghiệm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Phân tích cấu trúc ngữ pháp tiếng Trung "${formula}" và trả về JSON với đúng cấu trúc sau:
+{
+  "name": "tên hoặc ý nghĩa cấu trúc ngắn gọn bằng tiếng Việt (VD: Vừa... vừa...)",
+  "note": "ghi chú cách dùng ngắn gọn, dễ hiểu bằng tiếng Việt",
+  "sentences": [
+    { "vi": "câu tiếng Việt 1", "zh": "câu tiếng Trung 1 dùng đúng cấu trúc" },
+    { "vi": "câu tiếng Việt 2", "zh": "câu tiếng Trung 2 dùng đúng cấu trúc" },
+    { "vi": "câu tiếng Việt 3", "zh": "câu tiếng Trung 3 dùng đúng cấu trúc" },
+    { "vi": "câu tiếng Việt 4", "zh": "câu tiếng Trung 4 dùng đúng cấu trúc" },
+    { "vi": "câu tiếng Việt 5", "zh": "câu tiếng Trung 5 dùng đúng cấu trúc" }
+  ]
+}`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey);
+        if (res?.name) document.getElementById('grammar-name').value = String(res.name).trim();
+        if (res?.note) document.getElementById('grammar-note').value = String(res.note).trim();
+
+        const rawSentences = Array.isArray(res?.sentences) ? res.sentences : [];
+        formGrammarSentences = rawSentences
+          .filter(s => s && s.vi && s.zh)
+          .slice(0, 5)
+          .map(s => ({ vi: String(s.vi).trim(), zh: String(s.zh).trim() }));
+        renderGrammarFormSentences();
+
+        showToast(`AI đã điền thông tin và tạo ${formGrammarSentences.length} câu mẫu. Hãy kiểm tra và bấm Lưu!`, 'success');
+      } catch (err) {
+        showToast(`Lỗi AI điền nhanh ngữ pháp: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    async function handlePracticeAIRefresh() {
+      const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      if (!g) return;
+
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để nhập Key.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-practice-ai-refresh');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang tạo 5 câu mới...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const aiSentences = await generateSentencesWithOpenRouter(g, key);
+        state.practice.activeSentences = aiSentences;
+        state.practice.hasUnsavedAI = true;
+        updatePracticeSaveAIButton();
+        renderPracticeSentences();
+        showToast(`AI đã tạo bộ ${aiSentences.length} câu luyện dịch mới!`, 'success');
+      } catch (err) {
+        showToast(`Lỗi OpenRouter API: ${err.message || 'Không thể tạo câu mới'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    function handleSavePracticeAISentences() {
+      const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      if (!g || !Array.isArray(state.practice.activeSentences) || state.practice.activeSentences.length === 0) return;
+
+      g.sentences = state.practice.activeSentences.map(s => ({
+        vi: String(s.vi || '').trim(),
+        zh: String(s.zh || '').trim()
+      })).filter(s => s.vi);
+
+      state.practice.hasUnsavedAI = false;
+      saveGrammar();
+      renderGrammarList();
+      updatePracticeSaveAIButton();
+      showToast('Đã lưu bộ câu luyện dịch mới vào Kho Ngữ Pháp!', 'success');
+    }
+
+    async function handlePracticeAICustomSentence() {
+      const inp = document.getElementById('practice-custom-sentence-input');
+      const fb = document.getElementById('practice-custom-sentence-feedback');
+      const btn = document.getElementById('btn-practice-ai-grade-custom');
+      const sentence = (inp?.value || '').trim();
+      if (!sentence) {
+        showToast('Vui lòng nhập câu tiếng Trung tự đặt trước khi nhờ AI chấm.', 'info');
+        inp?.focus();
+        return;
+      }
+
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      const grammarCtx = state.practice.isMixed
+        ? 'ôn tập hỗn hợp các cấu trúc ngữ pháp đã học'
+        : (g ? `"${g.name}" (${g.formula})` : 'cấu trúc ngữ pháp tiếng Trung');
+
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang chấm...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung bản ngữ. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Kiểm tra câu tiếng Trung tự đặt sau đây của học viên cho cấu trúc ${grammarCtx}:
+Câu của học viên: "${sentence}"
+
+Trả về JSON object với đúng cấu trúc:
+{
+  "isCorrect": true hoặc false,
+  "usedTargetGrammar": true hoặc false,
+  "comment": "nhận xét chi tiết bằng tiếng Việt: câu có dùng đúng cấu trúc mục tiêu không, có lỗi ngữ pháp/từ vựng nào không",
+  "naturalSuggestion": "1 câu gợi ý diễn đạt tự nhiên hơn bằng tiếng Trung (kèm nghĩa tiếng Việt ngắn gọn nếu cần)"
+}`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        const ok = Boolean(res?.isCorrect && res?.usedTargetGrammar !== false);
+        fb.classList.remove('hidden');
+        fb.className = ok
+          ? 'rounded-xl p-3.5 text-xs sm:text-sm space-y-1.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+          : 'rounded-xl p-3.5 text-xs sm:text-sm space-y-1.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200';
+        fb.innerHTML = `
+          <div class="font-semibold flex items-center gap-1.5">
+            <span>${ok ? 'Tuyệt vời! Câu tự đặt dùng đúng cấu trúc.' : 'Cần điều chỉnh thêm:'}</span>
+          </div>
+          ${res?.comment ? `<div>${escapeHtml(res.comment)}</div>` : ''}
+          ${res?.naturalSuggestion ? `
+            <div class="pt-1 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div><span class="font-semibold">Gợi ý tự nhiên hơn:</span> <span class="font-hanzi text-sm font-bold">${escapeHtml(res.naturalSuggestion)}</span></div>
+              <button type="button" data-speak-text="${escapeHtml(res.naturalSuggestion)}" title="Nghe câu gợi ý" class="p-1.5 rounded-lg bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 transition">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          ` : ''}
+        `;
+        lucide.createIcons({ root: fb });
+      } catch (err) {
+        showToast(`Lỗi AI chấm câu tự đặt: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    function openAIExtractModal() {
+      const modal = document.getElementById('ai-extract-modal');
+      if (!modal) return;
+      aiExtractedItems = [];
+      document.getElementById('ai-extract-textarea').value = '';
+      document.getElementById('ai-extract-results').innerHTML = '';
+      document.getElementById('ai-extract-results-wrapper')?.classList.add('hidden');
+      document.getElementById('btn-ai-extract-save')?.classList.add('hidden');
+      modal.classList.remove('hidden');
+      document.getElementById('ai-extract-textarea')?.focus();
+    }
+
+    function closeAIExtractModal() {
+      document.getElementById('ai-extract-modal')?.classList.add('hidden');
+    }
+
+    async function runAIExtractVocab() {
+      const text = (document.getElementById('ai-extract-textarea')?.value || '').trim();
+      if (!text) {
+        showToast('Vui lòng dán đoạn văn tiếng Trung trước.', 'info');
+        return;
+      }
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" để cài đặt.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-ai-extract-run');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang trích xuất...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung. Chỉ trả về đúng 1 mảng JSON hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Hãy trích xuất danh sách các từ vựng tiếng Trung quan trọng (tối đa 20 từ) từ đoạn văn sau:
+"${text}"
+
+Trả về JSON array, mỗi phần tử gồm:
+{
+  "hanzi": "chữ Hán",
+  "pinyin": "pinyin có dấu thanh",
+  "meaning": "nghĩa tiếng Việt ngắn gọn",
+  "pos": "1 trong: Danh từ, Động từ, Tính từ, Trạng từ, Đại từ, Lượng từ, Cụm từ",
+  "hsk": "HSK 1..HSK 6 hoặc chuỗi rỗng",
+  "note": "mẹo nhớ hoặc ngữ cảnh ngắn gọn"
+}`;
+
+        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 20000);
+        if (!Array.isArray(raw) || raw.length === 0) {
+          throw new Error('AI không trích xuất được từ vựng nào.');
+        }
+
+        const existingSet = new Set(state.vocab.map(v => v.hanzi.trim()));
+        aiExtractedItems = raw
+          .filter(it => it && it.hanzi && it.meaning)
+          .map(it => {
+            const norm = normalizeVocabItem({
+              hanzi: it.hanzi,
+              pinyin: it.pinyin || '',
+              meaning: it.meaning,
+              pos: it.pos || '',
+              hsk: it.hsk || '',
+              note: it.note || ''
+            });
+            return { ...norm, alreadyExists: existingSet.has(norm.hanzi) };
+          });
+
+        const container = document.getElementById('ai-extract-results');
+        container.innerHTML = aiExtractedItems.map((it, idx) => `
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer hover:border-emerald-400 transition">
+            <input type="checkbox" data-extract-idx="${idx}" class="ai-extract-chk mt-1 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" ${it.alreadyExists ? '' : 'checked'} />
+            <div class="flex-1 min-w-0 text-xs space-y-0.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-hanzi text-base font-bold text-slate-900 dark:text-white">${escapeHtml(it.hanzi)}</span>
+                <span class="text-blue-600 dark:text-blue-400 font-medium">${escapeHtml(it.pinyin)}</span>
+                ${it.alreadyExists ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">Đã có</span>' : ''}
+                ${it.hsk ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">${escapeHtml(it.hsk)}</span>` : ''}
+              </div>
+              <div class="text-slate-700 dark:text-slate-200 font-medium">${escapeHtml(it.meaning)}</div>
+              ${it.note ? `<div class="text-slate-400 dark:text-slate-500">${escapeHtml(it.note)}</div>` : ''}
+            </div>
+          </label>
+        `).join('');
+
+        document.getElementById('ai-extract-summary').textContent = `Tìm thấy ${aiExtractedItems.length} từ`;
+        document.getElementById('ai-extract-results-wrapper')?.classList.remove('hidden');
+        document.getElementById('btn-ai-extract-save')?.classList.remove('hidden');
+      } catch (err) {
+        showToast(`Lỗi trích xuất AI: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    function toggleAIExtractSelectAll() {
+      const chks = Array.from(document.querySelectorAll('.ai-extract-chk'));
+      if (chks.length === 0) return;
+      const allChecked = chks.every(c => c.checked);
+      chks.forEach(c => { c.checked = !allChecked; });
+    }
+
+    function saveAIExtractVocab() {
+      const chks = Array.from(document.querySelectorAll('.ai-extract-chk:checked'));
+      if (chks.length === 0) {
+        showToast('Hãy chọn ít nhất 1 từ để lưu.', 'info');
+        return;
+      }
+
+      let added = 0;
+      let updated = 0;
+      chks.forEach(chk => {
+        const idx = parseInt(chk.dataset.extractIdx, 10);
+        const item = aiExtractedItems[idx];
+        if (!item) return;
+
+        const existingIdx = state.vocab.findIndex(v => v.hanzi.trim() === item.hanzi);
+        if (existingIdx !== -1) {
+          const prev = state.vocab[existingIdx];
+          state.vocab[existingIdx] = {
+            ...prev,
+            meaning: item.meaning || prev.meaning,
+            pinyin: item.pinyin || prev.pinyin,
+            pos: item.pos || prev.pos,
+            slot: item.slot || prev.slot,
+            hsk: item.hsk || prev.hsk,
+            note: item.note || prev.note
+          };
+          updated++;
+        } else {
+          const { alreadyExists, ...cleanItem } = item;
+          state.vocab.unshift(cleanItem);
+          added++;
+        }
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        const msg = errData?.error?.message || `HTTP ${res.status}`;
-        if (res.status === 401 || res.status === 402 || res.status === 403) {
-          throw new Error(msg);
-        }
-        lastError = new Error(`${modelId}: ${msg}`);
-        continue;
-      }
-
-      const data = await res.json();
-      const rawText = data?.choices?.[0]?.message?.content || '';
-      if (!rawText) {
-        lastError = new Error(`${modelId}: Phản hồi trống`);
-        continue;
-      }
-      return extractJSONFromText(rawText);
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        lastError = new Error(`${modelId}: Quá thời gian chờ`);
-      } else {
-        lastError = err;
-        if (String(err.message || '').includes('401') || String(err.message || '').includes('Invalid')) {
-          throw err;
-        }
-      }
-    } finally {
-      clearTimeout(timeoutId);
+      if (added > 0) markVocabAddedForBackup(added);
+      saveVocab();
+      renderLessonSelects();
+      renderVocabList();
+      updateQuizDeckInfoUI();
+      updateBadges();
+      closeAIExtractModal();
+      showToast(`Đã lưu từ đoạn văn: +${added} từ mới, cập nhật ${updated} từ!`, 'success');
     }
-  }
-  throw lastError || new Error('Tất cả các model miễn phí đều đang bận. Vui lòng thử lại sau.');
-}
 
-export async function generateSentencesWithOpenRouter(grammarItem, apiKey) {
-  const systemPrompt = 'Bạn là giáo viên tiếng Trung giàu kinh nghiệm. Chỉ trả về đúng 1 JSON array hợp lệ, không giải thích thêm, không markdown.';
-  const userPrompt = `Tạo 5 câu luyện dịch Việt -> Trung ngắn gọn, tự nhiên cho cấu trúc ngữ pháp: "${grammarItem.name}" (${grammarItem.formula}).
-Ghi chú: ${grammarItem.note || 'Không có'}.
-Trả về JSON array gồm đúng 5 phần tử, mỗi phần tử có dạng:
-{ "vi": "câu tiếng Việt", "zh": "câu tiếng Trung tương ứng" }`;
+    // Vocab Detail & Stroke Order Modal
+    let detailWriters = [];
+    let detailCurrentVocabId = null;
+    let detailAiExamples = [];
 
-  const parsed = await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey, 15000);
-  const valid = Array.isArray(parsed)
-    ? parsed.filter(item => item && typeof item.vi === 'string' && typeof item.zh === 'string' && item.vi.trim() && item.zh.trim())
-    : [];
-  if (valid.length === 0) {
-    throw new Error('AI không trả về danh sách câu hợp lệ.');
-  }
-  return valid.slice(0, 5).map(item => ({ vi: item.vi.trim(), zh: item.zh.trim() }));
+    async function generateDetailAIExamples() {
+      const item = state.vocab.find(v => v.id === detailCurrentVocabId);
+      if (!item) return;
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng cài đặt API Key để dùng tính năng này.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-detail-ai-examples');
+      const box = document.getElementById('detail-ai-examples-box');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang tạo ví dụ...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung. Chỉ trả về đúng 1 JSON array hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Tạo 2 câu ví dụ tiếng Trung ngắn gọn, tự nhiên có chứa từ "${item.hanzi}" (nghĩa: "${item.meaning}").
+Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
+{
+  "zh": "câu tiếng Trung",
+  "pinyin": "phiên âm pinyin có dấu thanh",
+  "vi": "nghĩa tiếng Việt"
+}`;
+
+        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        if (!Array.isArray(raw) || raw.length === 0) {
+          throw new Error('AI không trả về câu ví dụ hợp lệ.');
+        }
+
+        detailAiExamples = raw.slice(0, 2).map(ex => ({
+          zh: String(ex.zh || '').trim(),
+          pinyin: String(ex.pinyin || '').trim(),
+          vi: String(ex.vi || '').trim()
+        })).filter(ex => ex.zh);
+
+        box.classList.remove('hidden');
+        box.innerHTML = detailAiExamples.map((ex, idx) => `
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-hanzi text-sm font-semibold text-slate-900 dark:text-white">${escapeHtml(ex.zh)}</span>
+              <button type="button" data-speak-text="${escapeHtml(ex.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition shrink-0">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            ${ex.pinyin ? `<div class="text-blue-600 dark:text-blue-400">${escapeHtml(ex.pinyin)}</div>` : ''}
+            <div class="text-slate-600 dark:text-slate-300">${escapeHtml(ex.vi)}</div>
+            <button type="button" data-save-detail-ex="${idx}" class="mt-1 px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[11px] font-medium transition">
+              + Lưu ví dụ vào ghi chú
+            </button>
+          </div>
+        `).join('');
+        lucide.createIcons({ root: box });
+      } catch (err) {
+        showToast(`Lỗi tạo ví dụ AI: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    let detailAiEtymology = null;
+    let activeSpeechRec = null;
+
+    async function generateDetailAIEtymology() {
+      const item = state.vocab.find(v => v.id === detailCurrentVocabId);
+      if (!item) return;
+
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-detail-ai-etymology');
+      const box = document.getElementById('detail-ai-etymology-box');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang chiết tự...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung chuyên sâu về chiết tự Hán tự và phân biệt từ dễ nhầm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
+        const userPrompt = `Phân tích từ tiếng Trung "${item.hanzi}" (Pinyin: "${item.pinyin || ''}", nghĩa: "${item.meaning}") và trả về JSON với đúng cấu trúc:
+{
+  "radicals": "phân tích ngắn gọn cấu tạo bộ thủ / chữ thành phần bằng tiếng Việt",
+  "mnemonic": "1 mẹo nhớ ngắn gọn, sinh động bằng tiếng Việt",
+  "confusable": [
+    { "hanzi": "từ dễ nhầm 1", "pinyin": "pinyin", "meaning": "nghĩa ngắn", "diff": "điểm khác biệt ngắn gọn" }
+  ]
 }
+(Trả về 1 hoặc 2 từ dễ nhầm trong mảng confusable).`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        if (!res || (!res.radicals && !res.mnemonic)) {
+          throw new Error('AI không trả về dữ liệu chiết tự hợp lệ.');
+        }
+
+        detailAiEtymology = {
+          radicals: String(res.radicals || '').trim(),
+          mnemonic: String(res.mnemonic || '').trim(),
+          confusable: Array.isArray(res.confusable) ? res.confusable.slice(0, 2).map(c => ({
+            hanzi: String(c?.hanzi || '').trim(),
+            pinyin: String(c?.pinyin || '').trim(),
+            meaning: String(c?.meaning || '').trim(),
+            diff: String(c?.diff || '').trim()
+          })).filter(c => c.hanzi) : []
+        };
+
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div class="p-3 rounded-xl bg-violet-50/70 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 text-xs space-y-2">
+            ${detailAiEtymology.radicals ? `<div><strong class="text-violet-700 dark:text-violet-300">Chiết tự / Bộ thủ:</strong> <span class="text-slate-700 dark:text-slate-200">${escapeHtml(detailAiEtymology.radicals)}</span></div>` : ''}
+            ${detailAiEtymology.mnemonic ? `<div><strong class="text-violet-700 dark:text-violet-300">Mẹo nhớ:</strong> <span class="text-slate-700 dark:text-slate-200">${escapeHtml(detailAiEtymology.mnemonic)}</span></div>` : ''}
+            ${detailAiEtymology.confusable.length > 0 ? `
+              <div class="space-y-1">
+                <strong class="text-violet-700 dark:text-violet-300">Từ dễ nhầm lẫn:</strong>
+                ${detailAiEtymology.confusable.map(c => `
+                  <div class="pl-2 border-l-2 border-violet-300 dark:border-violet-700 text-slate-700 dark:text-slate-200">
+                    <span class="font-hanzi font-bold">${escapeHtml(c.hanzi)}</span>
+                    ${c.pinyin ? `<span class="text-blue-600 dark:text-blue-400">(${escapeHtml(c.pinyin)})</span>` : ''}
+                    ${c.meaning ? `– ${escapeHtml(c.meaning)}` : ''}${c.diff ? `: ${escapeHtml(c.diff)}` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            <button type="button" data-save-detail-etymology="1" class="mt-1 px-2.5 py-1 rounded-lg bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 hover:bg-violet-200 dark:hover:bg-violet-900/60 text-[11px] font-medium transition">
+              + Lưu chiết tự vào ghi chú
+            </button>
+          </div>
+        `;
+        lucide.createIcons({ root: box });
+      } catch (err) {
+        showToast(`Lỗi AI chiết tự: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
