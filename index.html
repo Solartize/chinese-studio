@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <title>Hán Tự & Ngữ Pháp Studio — Học Tiếng Trung Hiệu Quả</title>
+
+  <!-- Google Fonts: Inter & Noto Sans SC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            hanzi: ['"Noto Sans SC"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef6ff',
+              100: '#d9eaff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- HanziWriter for Stroke Order & Interactive Writing -->
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+
+  <link rel="stylesheet" href="style.css?v=20261202_5" />
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
+
+  <!-- ==================== HEADER & NAVIGATION ==================== -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6">
+      <div class="flex items-center justify-between h-16 gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center font-hanzi font-bold text-lg shadow-sm shrink-0">
+            汉
+          </div>
+          <div class="truncate">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white truncate">Hán Tự & Ngữ Pháp</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Ghi nhớ chủ động • Luyện dịch thông minh</p>
+          </div>
+        </div>
+
+        <!-- Global Actions: API Key / Backup / Import / Theme -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="btn-api-key" title="Cài đặt API Key" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="key" class="w-4 h-4"></i>
+            <span class="hidden md:inline">Cài đặt API Key</span>
+            <span id="api-key-indicator" class="w-2 h-2 rounded-full bg-rose-500"></span>
+          </button>
+          <button id="btn-export" title="Xuất dữ liệu JSON" class="p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span class="hidden md:inline">Sao lưu</span>
+            <span id="export-reminder-dot" class="hidden w-2 h-2 rounded-full bg-amber-500"></span>
+          </button>
+          <label for="input-import" title="Nhập dữ liệu JSON" class="cursor-pointer p-2 sm:px-3 sm:py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span class="hidden md:inline">Khôi phục</span>
+            <input id="input-import" type="file" accept=".json" class="hidden" />
+          </label>
+          <button id="btn-theme" title="Đổi giao diện Sáng / Tối" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition">
+            <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block text-amber-400"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Main Navigation Tabs -->
+      <nav class="flex items-center gap-1 sm:gap-2 overflow-x-auto pb-2.5 pt-0.5 -mx-1 px-1 no-scrollbar" aria-label="Điều hướng chính">
+        <button data-tab="vocab" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Kho Từ Vựng</span>
+          <span id="badge-vocab-count" class="text-xs px-1.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold">0</span>
+        </button>
+        <button data-tab="quiz" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+          <i data-lucide="zap" class="w-4 h-4"></i>
+          <span>Ôn Tập Hán Tự</span>
+        </button>
+        <button data-tab="grammar" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span>Kho Ngữ Pháp</span>
+          <span id="badge-grammar-count" class="text-xs px-1.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold">0</span>
+        </button>
+        <button data-tab="practice" class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition">
+          <i data-lucide="pen-tool" class="w-4 h-4"></i>
+          <span>Ôn Tập Ngữ Pháp</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== TAB 1: KHO TỪ VỰNG ==================== -->
+    <section id="tab-vocab" class="tab-panel space-y-6 animate-fade-in">
+      <!-- Add Single Vocab Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 id="vocab-form-title" class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i>
+            <span>Thêm Hán tự khó nhớ</span>
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-bulk-import" type="button" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+              <i data-lucide="list-plus" class="w-4 h-4"></i>
+              <span>Nhập hàng loạt</span>
+            </button>
+            <button id="btn-manage-topics" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+              <i data-lucide="folder-plus" class="w-4 h-4"></i>
+              <span>+ Quản lý Chủ đề</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="form-vocab" class="space-y-4">
+          <input type="hidden" id="vocab-edit-id" value="" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label for="vocab-hanzi" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Hán tự <span class="text-rose-500">*</span></label>
+                <button type="button" id="btn-vocab-ai-fill" class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-[11px] font-medium transition flex items-center gap-1">
+                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                  <span>AI điền nhanh</span>
+                </button>
+              </div>
+              <input id="vocab-hanzi" type="text" required placeholder="VD: 准备" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 font-hanzi text-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-pinyin" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Pinyin (không bắt buộc)</label>
+              <input id="vocab-pinyin" type="text" placeholder="VD: zhǔnbèi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-meaning" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Nghĩa tiếng Việt <span class="text-rose-500">*</span></label>
+              <input id="vocab-meaning" type="text" required placeholder="VD: chuẩn bị" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-pos" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Loại từ (tùy chọn)</label>
+              <select id="vocab-pos" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">— Chọn loại từ —</option>
+                <option value="Danh từ">Danh từ</option>
+                <option value="Động từ">Động từ</option>
+                <option value="Tính từ">Tính từ</option>
+                <option value="Trạng từ">Trạng từ</option>
+                <option value="Đại từ">Đại từ</option>
+                <option value="Lượng từ">Lượng từ</option>
+                <option value="Cụm từ">Cụm từ</option>
+              </select>
+            </div>
+            <div>
+              <label for="vocab-topic" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Chủ đề (tùy chọn)</label>
+              <input id="vocab-topic" type="text" list="topics-datalist" placeholder="VD: Quần áo, Du lịch..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <datalist id="topics-datalist"></datalist>
+            </div>
+            <div>
+              <label for="vocab-hsk" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Cấp độ HSK (tùy chọn)</label>
+              <select id="vocab-hsk" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">— Chọn HSK —</option>
+                <option value="HSK 1">HSK 1</option>
+                <option value="HSK 2">HSK 2</option>
+                <option value="HSK 3">HSK 3</option>
+                <option value="HSK 4">HSK 4</option>
+                <option value="HSK 5">HSK 5</option>
+                <option value="HSK 6">HSK 6</option>
+              </select>
+            </div>
+            <div>
+              <label for="vocab-lesson" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Bài số (tùy chọn)</label>
+              <input id="vocab-lesson" type="number" min="1" placeholder="VD: 1, 2, 15..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-hanviet" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Âm Hán Việt (tùy chọn)</label>
+              <input id="vocab-hanviet" type="text" placeholder="VD: Chuẩn Bị" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-example" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Câu ví dụ (tùy chọn)</label>
+              <input id="vocab-example" type="text" placeholder="VD: 我在准备考试。(Tôi đang chuẩn bị thi.)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="vocab-note" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Ghi chú mẹo nhớ</label>
+              <input id="vocab-note" type="text" placeholder="VD: bộ băng + chim..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="submit" id="btn-vocab-submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Lưu vào kho từ</span>
+            </button>
+            <button type="button" id="btn-vocab-cancel-edit" class="hidden px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium transition">
+              Hủy sửa
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Vocab Overall Progress & HSK Stats -->
+      <div id="vocab-progress-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex-1 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span id="vocab-progress-text" class="font-semibold text-slate-700 dark:text-slate-200">Đã thuộc: 0 / 0 từ (0%)</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="vocab-progress-fill" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <div id="vocab-hsk-stats" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <!-- Search & Controls -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-1 flex-wrap items-center gap-2.5">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="vocab-search" type="text" placeholder="Tìm theo Hán tự, Pinyin hoặc nghĩa..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <select id="vocab-filter-pos" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tất cả loại từ</option>
+            <option value="Danh từ">Danh từ</option>
+            <option value="Động từ">Động từ</option>
+            <option value="Tính từ">Tính từ</option>
+            <option value="Trạng từ">Trạng từ</option>
+            <option value="Đại từ">Đại từ</option>
+            <option value="Lượng từ">Lượng từ</option>
+            <option value="Cụm từ">Cụm từ</option>
+          </select>
+          <input id="vocab-filter-topic" type="text" list="topics-datalist" placeholder="Lọc chủ đề (gõ hoặc chọn)..." class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="vocab-filter-hsk" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tất cả HSK</option>
+            <option value="HSK 1">HSK 1</option>
+            <option value="HSK 2">HSK 2</option>
+            <option value="HSK 3">HSK 3</option>
+            <option value="HSK 4">HSK 4</option>
+            <option value="HSK 5">HSK 5</option>
+            <option value="HSK 6">HSK 6</option>
+          </select>
+          <select id="vocab-filter-lesson" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="all">Tất cả Bài</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+            <button type="button" data-vocab-list-filter="all" class="vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition">Tất cả</button>
+            <button type="button" data-vocab-list-filter="unlearned" class="vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition">Chưa học</button>
+            <button type="button" data-vocab-list-filter="learned" class="vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition">Đã học</button>
+            <button type="button" data-vocab-list-filter="wrong" class="vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition">Hay sai</button>
+          </div>
+          <button id="btn-ai-reading" type="button" class="px-3.5 py-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/30 text-xs sm:text-sm font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 flex items-center gap-1.5 transition">
+            <i data-lucide="book-open-text" class="w-4 h-4"></i>
+            <span>AI tạo bài đọc ngắn</span>
+          </button>
+          <button id="btn-vocab-select-all" type="button" class="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 transition">
+            <i data-lucide="check-square" class="w-4 h-4 text-indigo-500"></i>
+            <span>Chọn tất cả</span>
+          </button>
+          <button id="btn-toggle-pinyin-list" type="button" class="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition">
+            <i data-lucide="eye" class="w-4 h-4 text-blue-500"></i>
+            <span id="label-toggle-pinyin-list">Đang hiện Pinyin</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bulk Topic Assignment Bar -->
+      <div id="vocab-bulk-topic-bar" class="hidden bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+        <div class="text-xs sm:text-sm font-medium text-indigo-800 dark:text-indigo-200">
+          Đã chọn <strong id="vocab-selected-count">0</strong> từ
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="bulk-assign-topic-select" type="text" list="topics-datalist" placeholder="Nhập chủ đề (để trống để bỏ gán)..." class="px-3 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button id="btn-bulk-assign-topic" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium transition">
+            Gán chủ đề
+          </button>
+          <button id="btn-bulk-clear-select" type="button" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Bỏ chọn
+          </button>
+        </div>
+      </div>
+
+      <!-- Vocab Grid -->
+      <div id="vocab-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 2: ÔN TẬP HÁN TỰ ==================== -->
+    <section id="tab-quiz" class="tab-panel hidden space-y-6 animate-fade-in">
+      <!-- Quiz Setup & Settings -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Ôn tập Hán tự chủ động</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Thứ tự câu hỏi và đáp án được xáo trộn hoàn toàn mới sau mỗi lần thử.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-start-quiz-10" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+              <span>Quiz nhanh (10 từ)</span>
+            </button>
+            <button id="btn-start-quiz-all" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+              <span>Ôn toàn bộ kho từ</span>
+            </button>
+            <button type="button" id="btn-start-quiz-wrong" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i>
+              <span>Ôn từ hay sai (<span id="quiz-wrong-count">0</span>)</span>
+            </button>
+            <button type="button" id="btn-start-quiz-srs" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+              <span>Ôn từ đến hạn hôm nay (<span id="quiz-srs-due-count">0</span> từ)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Pre-study POS & Topic Filters -->
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label for="quiz-filter-pos" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Chọn Loại từ:</label>
+              <select id="quiz-filter-pos" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="all">Tất cả</option>
+                <option value="Danh từ">Danh từ</option>
+                <option value="Động từ">Động từ</option>
+                <option value="Tính từ">Tính từ</option>
+                <option value="Trạng từ">Trạng từ</option>
+                <option value="Đại từ">Đại từ</option>
+                <option value="Lượng từ">Lượng từ</option>
+                <option value="Cụm từ">Cụm từ</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="quiz-filter-topic" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Chọn Chủ đề:</label>
+              <select id="quiz-filter-topic" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="all">Tất cả</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="quiz-filter-hsk" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Chọn HSK:</label>
+              <select id="quiz-filter-hsk" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="all">Tất cả</option>
+                <option value="HSK 1">HSK 1</option>
+                <option value="HSK 2">HSK 2</option>
+                <option value="HSK 3">HSK 3</option>
+                <option value="HSK 4">HSK 4</option>
+                <option value="HSK 5">HSK 5</option>
+                <option value="HSK 6">HSK 6</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="quiz-filter-lesson" class="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Chọn Bài:</label>
+              <select id="quiz-filter-lesson" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="all">Tất cả</option>
+              </select>
+            </div>
+          </div>
+          <div id="quiz-deck-info" class="text-xs sm:text-sm font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800">
+            Đang ôn: 0 thẻ
+          </div>
+        </div>
+
+        <!-- Settings Bar -->
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs sm:text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Hình thức:</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button type="button" data-quiz-format="choice" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Trắc nghiệm</button>
+                  <button type="button" data-quiz-format="typing" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Tự luận</button>
+                  <button type="button" data-quiz-format="flashcard" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Flashcard</button>
+                  <button type="button" data-quiz-format="handwriting" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luyện viết tay</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Chiều ôn:</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button type="button" data-quiz-dir="zh-vi" class="quiz-dir-btn px-3 py-1 rounded-lg text-xs font-medium transition">Hán → Việt</button>
+                  <button type="button" data-quiz-dir="vi-zh" class="quiz-dir-btn px-3 py-1 rounded-lg text-xs font-medium transition">Việt → Hán</button>
+                  <button type="button" data-quiz-dir="audio-zh" class="quiz-dir-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luyện nghe</button>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300 select-none">
+                <input id="chk-auto-learned" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer" />
+                <span>Tự động đánh dấu Đã học khi trả lời đúng 2 lần</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300 select-none">
+                <input id="chk-auto-speak" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                <span>Tự động đọc phát âm</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Gợi ý Pinyin:</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button data-pinyin-mode="hidden" class="pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-medium transition">Ẩn</button>
+                  <button data-pinyin-mode="after" class="pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-medium transition">Hiện sau khi trả lời</button>
+                  <button data-pinyin-mode="always" class="pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luôn hiện</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-slate-500 dark:text-slate-400 font-medium">Nguồn từ:</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                  <button data-vocab-filter="all" class="vocab-filter-btn px-3 py-1 rounded-lg text-xs font-medium transition">Tất cả</button>
+                  <button data-vocab-filter="unlearned" class="vocab-filter-btn px-3 py-1 rounded-lg text-xs font-medium transition">Chưa học</button>
+                  <button data-vocab-filter="learned" class="vocab-filter-btn px-3 py-1 rounded-lg text-xs font-medium transition">Đã học</button>
+                </div>
+              </div>
+            </div>
+            <div class="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <i data-lucide="keyboard" class="w-4 h-4 shrink-0"></i>
+              <span>Phím tắt: <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">1-4</kbd> chọn đáp án • <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">Enter</kbd> câu tiếp • Flashcard: <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">Space</kbd> lật • <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">←</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">→</kbd> chấm điểm</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Handwriting Practice Container -->
+      <div id="hw-mode-area" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm space-y-6 animate-fade-in">
+        <!-- Active Handwriting View -->
+        <div id="hw-active-view" class="space-y-6">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-indigo-600 dark:text-indigo-400">Luyện viết tay Hán tự</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+                  <button type="button" data-hw-submode="quiz" class="hw-submode-btn px-2.5 py-1 rounded-lg font-medium transition">Theo nét chuẩn</button>
+                  <button type="button" data-hw-submode="free" class="hw-submode-btn px-2.5 py-1 rounded-lg font-medium transition">Tự viết tự do</button>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <button type="button" id="btn-hw-toggle-learned" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
+                <span id="hw-progress" class="text-slate-500 dark:text-slate-400">Từ 1 / 10</span>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="hw-progress-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+            </div>
+          </div>
+
+          <div class="text-center space-y-1.5">
+            <div class="inline-flex items-center justify-center gap-2">
+              <div id="hw-meaning" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white"></div>
+              <button type="button" id="btn-hw-speak" title="Nghe phát âm" class="hidden p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">
+                <i data-lucide="volume-2" class="w-5 h-5"></i>
+              </button>
+            </div>
+            <div id="hw-pinyin" class="text-base sm:text-lg text-indigo-600 dark:text-indigo-400 font-medium min-h-[28px]"></div>
+          </div>
+
+          <!-- HanziWriter Interactive Quiz Container -->
+          <div id="hw-quiz-container" class="hidden flex flex-col items-center gap-3">
+            <div id="hw-quiz-writers" class="flex flex-wrap items-center justify-center gap-3"></div>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <p id="hw-quiz-status" class="text-xs text-slate-500 dark:text-slate-400">Viết theo nét mờ từ trái sang phải</p>
+              <button type="button" id="btn-hw-animate" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-xs font-medium transition flex items-center gap-1">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span>Xem nét mẫu</span>
+              </button>
+              <button type="button" id="btn-hw-quiz-hint" class="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-xs font-medium transition flex items-center gap-1">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+                <span>Gợi ý 1 nét</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Free Canvas Fallback Container -->
+          <div id="hw-free-container" class="flex flex-wrap items-start justify-center gap-6">
+            <div class="flex flex-col items-center gap-2.5">
+              <canvas id="hw-canvas" width="240" height="240" class="bg-white border-2 border-slate-300 dark:border-slate-700 rounded-2xl cursor-crosshair touch-none shadow-sm"></canvas>
+              <button type="button" id="btn-hw-clear" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5">
+                <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                <span>Xóa bảng</span>
+              </button>
+            </div>
+            <div id="hw-answer-box" class="w-[240px] h-[240px] border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-100 text-center p-4">
+              <span class="text-4xl font-bold text-slate-400 dark:text-slate-500">?</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" id="btn-hw-reveal" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+              <span>Hiện đáp án</span>
+            </button>
+            <button type="button" id="btn-hw-pass" class="hidden px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>Đã nhớ</span>
+            </button>
+            <button type="button" id="btn-hw-fail" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="x" class="w-4 h-4"></i>
+              <span>Chưa nhớ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Handwriting Summary View -->
+        <div id="hw-summary-view" class="hidden space-y-6">
+          <div class="text-center space-y-2">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+              <i data-lucide="award" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Hoàn thành phiên luyện viết tay!</h3>
+            <p id="hw-summary-score" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400"></p>
+            <p id="hw-summary-msg" class="text-sm text-slate-500 dark:text-slate-400"></p>
+          </div>
+
+          <div id="hw-missed-wrapper" class="hidden space-y-3">
+            <h4 class="text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i>
+              <span>Các từ bạn bấm "Chưa nhớ" (nên ôn lại ngay):</span>
+            </h4>
+            <div id="hw-missed-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button type="button" id="btn-hw-retry-missed-write" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition flex items-center gap-2">
+              <i data-lucide="pen-tool" class="w-4 h-4"></i>
+              <span>Viết lại từ sai</span>
+            </button>
+            <button type="button" id="btn-hw-retry-missed-quiz" class="hidden px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium transition flex items-center gap-2">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+              <span>Làm Quiz từ sai</span>
+            </button>
+            <button type="button" id="btn-hw-restart" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition flex items-center gap-2">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+              <span>Luyện lại từ đầu</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Flashcard 3D Mode Container -->
+      <div id="flashcard-area" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm space-y-6 animate-fade-in">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium">
+            <span id="fc-mode-label" class="text-blue-600 dark:text-blue-400">Flashcard</span>
+            <div class="flex items-center gap-2.5">
+              <button id="btn-fc-toggle-learned" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
+              <span id="fc-progress-text" class="text-slate-500 dark:text-slate-400">Thẻ 1 / 10</span>
+            </div>
+          </div>
+          <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="fc-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+          </div>
+        </div>
+
+        <div class="fc-scene max-w-xl mx-auto">
+          <div id="fc-card" class="fc-card cursor-pointer select-none min-h-[260px]">
+            <!-- Front Face -->
+            <div id="fc-front" class="fc-face rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-4">
+              <div class="inline-flex items-center justify-center gap-3">
+                <button id="btn-fc-audio-prompt" type="button" title="Nghe phát âm" class="hidden px-6 py-4 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 border-2 border-blue-200 dark:border-blue-800 transition flex items-center gap-2.5 shadow-sm">
+                  <i data-lucide="volume-2" class="w-8 h-8"></i>
+                  <span class="text-sm font-semibold">Nghe phát âm</span>
+                </button>
+                <div id="fc-hanzi" class="font-hanzi text-6xl sm:text-7xl font-bold text-slate-900 dark:text-white leading-tight"></div>
+                <button id="btn-fc-speak" type="button" title="Nghe phát âm" class="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
+                  <i data-lucide="volume-2" class="w-5 h-5"></i>
+                </button>
+              </div>
+              <div id="fc-front-pinyin" class="hidden text-base font-medium text-blue-600 dark:text-blue-400"></div>
+              <p class="text-xs text-slate-400 dark:text-slate-500">Bấm vào thẻ hoặc nhấn <kbd class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono">Space</kbd> để lật xem đáp án</p>
+            </div>
+
+            <!-- Back Face -->
+            <div id="fc-back" class="fc-face fc-face-back rounded-2xl border-2 border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-slate-800/90 p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-3">
+              <div class="inline-flex items-center justify-center gap-2.5">
+                <div id="fc-back-hanzi" class="font-hanzi text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white"></div>
+                <button id="btn-fc-back-speak" type="button" title="Nghe phát âm" class="p-2 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/60 transition shrink-0">
+                  <i data-lucide="volume-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <div id="fc-pinyin" class="text-lg font-semibold text-blue-600 dark:text-blue-400"></div>
+              <div id="fc-meaning" class="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100"></div>
+              <div id="fc-note" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="fc-actions" class="hidden flex flex-wrap items-center justify-center gap-3">
+          <button id="btn-fc-fail" type="button" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Chưa nhớ (←)</span>
+          </button>
+          <button id="btn-fc-pass" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <span>Đã nhớ (→)</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Quiz Container -->
+      <div id="quiz-stage" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm space-y-6">
+        <!-- Progress -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium">
+            <span id="quiz-mode-label" class="text-blue-600 dark:text-blue-400">Quiz nhanh</span>
+            <div class="flex items-center gap-2.5">
+              <button id="btn-quiz-toggle-learned" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
+              <span id="quiz-progress-text" class="text-slate-500 dark:text-slate-400">Câu 1 / 10</span>
+            </div>
+          </div>
+          <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="quiz-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+          </div>
+        </div>
+
+        <!-- Hanzi Prompt -->
+        <div class="text-center py-4 sm:py-6 space-y-2">
+          <div class="inline-flex items-center justify-center gap-3">
+            <button id="btn-quiz-audio-prompt" type="button" title="Nghe phát âm" class="hidden px-6 py-4 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 border-2 border-blue-200 dark:border-blue-800 transition flex items-center gap-2.5 shadow-sm">
+              <i data-lucide="volume-2" class="w-8 h-8"></i>
+              <span class="text-sm font-semibold">Nghe phát âm</span>
+            </button>
+            <div id="quiz-hanzi" class="font-hanzi text-6xl sm:text-7xl font-bold tracking-wide text-slate-900 dark:text-white select-all">
+              准备
+            </div>
+            <button id="btn-quiz-speak" type="button" title="Nghe phát âm" class="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
+              <i data-lucide="volume-2" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div id="quiz-pinyin" class="text-lg text-blue-600 dark:text-blue-400 font-medium min-h-[28px]"></div>
+          <div id="quiz-note" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 min-h-[20px]"></div>
+        </div>
+
+        <!-- Multiple Choice Options -->
+        <div id="quiz-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+        <!-- Fallback Self-Check Mode (when < 4 words in bank) -->
+        <div id="quiz-selfcheck" class="hidden max-w-md mx-auto space-y-3">
+          <input id="quiz-selfcheck-input" type="text" placeholder="Nhập nghĩa tiếng Việt của từ này..." class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <div class="flex items-center gap-2">
+            <button id="btn-selfcheck-submit" type="button" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">Kiểm tra</button>
+            <button id="btn-selfcheck-skip" type="button" class="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-sm font-medium transition">Không nhớ</button>
+          </div>
+        </div>
+
+        <!-- Feedback & Next Button -->
+        <div id="quiz-feedback" class="hidden rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div id="quiz-feedback-text" class="text-sm font-medium"></div>
+          <button id="btn-quiz-next" class="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition shrink-0 flex items-center justify-center gap-1.5">
+            <span>Câu tiếp theo</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quiz Summary -->
+      <div id="quiz-summary" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+            <i data-lucide="award" class="w-8 h-8"></i>
+          </div>
+          <h3 class="text-xl font-bold text-slate-900 dark:text-white">Hoàn thành phiên ôn tập!</h3>
+          <p id="quiz-summary-score" class="text-3xl font-bold text-blue-600 dark:text-blue-400">8 / 10</p>
+          <p id="quiz-summary-msg" class="text-sm text-slate-500 dark:text-slate-400"></p>
+        </div>
+
+        <div id="quiz-missed-wrapper" class="hidden space-y-3">
+          <h4 class="text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+            <span>Các từ bạn vừa làm sai (nên ôn lại ngay):</span>
+          </h4>
+          <div id="quiz-missed-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button id="btn-quiz-retry-missed" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>Ôn lại từ sai</span>
+          </button>
+          <button id="btn-quiz-retry-same" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <i data-lucide="shuffle" class="w-4 h-4"></i>
+            <span>Làm lại (xáo trộn mới)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty State for Quiz -->
+      <div id="quiz-empty" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-3">
+        <i data-lucide="book-x" class="w-10 h-10 text-slate-400 mx-auto"></i>
+        <p class="text-slate-600 dark:text-slate-300 font-medium">Kho từ vựng của bạn đang trống.</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Hãy thêm ít nhất 1 Hán tự ở mục <strong>Kho Từ Vựng</strong> để bắt đầu ôn tập.</p>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: KHO NGỮ PHÁP ==================== -->
+    <section id="tab-grammar" class="tab-panel hidden space-y-6 animate-fade-in">
+      <!-- Add/Edit Grammar Form -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+        <h2 id="grammar-form-title" class="text-base sm:text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-4">
+          <i data-lucide="plus-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i>
+          <span>Thêm cấu trúc ngữ pháp tiếng Trung</span>
+        </h2>
+
+        <form id="form-grammar" class="space-y-4">
+          <input type="hidden" id="grammar-edit-id" value="" />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="grammar-name" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Tên / Ý nghĩa cấu trúc <span class="text-rose-500">*</span></label>
+              <input id="grammar-name" type="text" required placeholder="VD: Tuy... nhưng..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label for="grammar-formula" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Công thức tổng quát tiếng Trung <span class="text-rose-500">*</span></label>
+                <button type="button" id="btn-grammar-ai-fill" class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-[11px] font-medium transition flex items-center gap-1">
+                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                  <span>AI điền nhanh</span>
+                </button>
+              </div>
+              <input id="grammar-formula" type="text" required placeholder="VD: 虽然...但是..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 font-hanzi text-base focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="grammar-note" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Ghi chú cách dùng (không bắt buộc)</label>
+            <input id="grammar-note" type="text" placeholder="VD: Biểu thị quan hệ chuyển ngoặt, thường dùng cặp 虽然...但是..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-2">
+            <button type="submit" id="btn-grammar-submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-sm transition flex items-center gap-2">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Lưu cấu trúc ngữ pháp</span>
+            </button>
+            <button type="button" id="btn-grammar-cancel-edit" class="hidden px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium transition">
+              Hủy sửa
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Grammar Search & Filter -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="relative flex-1 max-w-md">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="grammar-search" type="text" placeholder="Tìm theo tên, công thức hoặc ghi chú..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 self-start sm:self-auto">
+          <button type="button" data-grammar-filter="all" class="grammar-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Tất cả</button>
+          <button type="button" data-grammar-filter="unlearned" class="grammar-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Chưa học</button>
+          <button type="button" data-grammar-filter="learned" class="grammar-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Đã học</button>
+        </div>
+      </div>
+
+      <!-- Saved Grammar Cards -->
+      <div id="grammar-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 4: ÔN TẬP NGỮ PHÁP ==================== -->
+    <section id="tab-practice" class="tab-panel hidden space-y-6 animate-fade-in">
+      <!-- Selector Bar -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <label for="practice-select" class="text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Chọn cấu trúc:</label>
+          <select id="practice-select" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+          <button id="btn-practice-toggle-learned" type="button" class="px-3.5 py-2.5 rounded-xl border text-sm font-medium transition flex items-center justify-center gap-1.5 shrink-0"></button>
+          <button id="btn-practice-random" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-sm font-medium transition flex items-center justify-center gap-2 shrink-0">
+            <i data-lucide="shuffle" class="w-4 h-4"></i>
+            <span>Ôn ngẫu nhiên</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Practice Workspace -->
+      <div id="practice-workspace" class="hidden space-y-6">
+        <!-- Part 1: Formula Recall -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="inline-block text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1">Phần 1 • Viết lại công thức tổng quát</span>
+              <h3 id="practice-grammar-name" class="text-xl font-bold text-slate-900 dark:text-white">Tuy... nhưng...</h3>
+              <p id="practice-grammar-note" class="text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label for="practice-formula-input" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Nhập công thức tổng quát bằng tiếng Trung:</label>
+            <input id="practice-formula-input" type="text" placeholder="VD: 虽然...但是..." class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 font-hanzi text-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <div id="practice-formula-feedback" class="hidden rounded-xl p-3.5 text-sm"></div>
+          </div>
+        </div>
+
+        <!-- Part 2: Translate VI -> ZH -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="inline-block text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">Phần 2 • Dịch Việt → Trung (tối đa 5 câu)</span>
+              <p class="text-sm text-slate-500 dark:text-slate-400">Vận dụng cấu trúc vừa ôn để dịch các câu sau sang tiếng Trung.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-practice-ai-refresh" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>AI đổi bộ 5 câu mới</span>
+              </button>
+              <button id="btn-practice-save-ai" type="button" class="hidden px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition flex items-center gap-1.5">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>Lưu bộ câu này</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="practice-sentences-list" class="space-y-4"></div>
+
+          <!-- Submit / Grade Button -->
+          <div class="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800">
+            <button id="btn-practice-check" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              <span>Kiểm tra đáp án</span>
+            </button>
+            <button id="btn-practice-reset" type="button" class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition">
+              Làm lại từ đầu
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty State for Practice -->
+      <div id="practice-empty" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-3">
+        <i data-lucide="layers" class="w-10 h-10 text-slate-400 mx-auto"></i>
+        <p class="text-slate-600 dark:text-slate-300 font-medium">Chưa có cấu trúc ngữ pháp nào.</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Hãy thêm ngữ pháp ở mục <strong>Kho Ngữ Pháp</strong> để bắt đầu luyện tập.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== BULK IMPORT MODAL ==================== -->
+  <div id="bulk-import-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <i data-lucide="list-plus" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-semibold text-slate-900 dark:text-white">Nhập từ vựng hàng loạt</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Định dạng: <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">Hán tự | Pinyin | Nghĩa tiếng Việt | Loại từ | Chủ đề | HSK | Bài</code></p>
+          </div>
+        </div>
+        <button id="btn-bulk-modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-1.5">
+        <textarea id="bulk-import-textarea" rows="7" placeholder="准备 | zhǔnbèi | chuẩn bị | Động từ | - | HSK 3 | 1&#10;毛衣 | máoyī | áo len | Danh từ | Quần áo | HSK 2 | 5&#10;苹果 | | quả táo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Chỉ bắt buộc <strong>Hán tự</strong> và <strong>Nghĩa tiếng Việt</strong>. Các cột khác có thể bỏ trống hoặc điền dấu <code>-</code>.</p>
+      </div>
+
+      <div id="bulk-preview-box" class="hidden rounded-xl p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button id="btn-bulk-preview" type="button" class="px-4 py-2 rounded-xl border border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-sm font-medium transition flex items-center gap-1.5">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span>Xem trước (Preview)</span>
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btn-bulk-modal-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
+          <button id="btn-bulk-save" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">Lưu vào kho từ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOPIC MANAGEMENT MODAL ==================== -->
+  <div id="topic-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <i data-lucide="folder-plus" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-semibold text-slate-900 dark:text-white">Quản lý Chủ đề Từ vựng</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Thêm hoặc xóa chủ đề để phân loại và lọc khi ôn tập</p>
+          </div>
+        </div>
+        <button id="btn-topic-modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="new-topic-input" type="text" placeholder="Nhập tên chủ đề mới (VD: Du lịch)..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button id="btn-add-topic" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition shrink-0">Thêm</button>
+      </div>
+
+      <div id="topic-list" class="max-h-60 overflow-y-auto space-y-2 pr-1"></div>
+
+      <div class="flex justify-end pt-1">
+        <button id="btn-topic-modal-done" type="button" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== API KEY MODAL ==================== -->
+  <div id="api-key-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <i data-lucide="key" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-semibold text-slate-900 dark:text-white">Cài đặt OpenRouter API Key</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Dùng danh sách model miễn phí: <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono">openrouter/free</code></p>
+          </div>
+        </div>
+        <button id="btn-api-key-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="api-key-modal-status" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"></div>
+
+      <div class="space-y-1.5">
+        <label for="api-key-input" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Dán OpenRouter API Key của bạn:</label>
+        <div class="relative">
+          <input id="api-key-input" type="password" autocomplete="off" placeholder="sk-or-v1-..." class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button id="btn-api-key-toggle-vis" type="button" title="Hiện / Ẩn API Key" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Key được lưu cục bộ trong <code class="font-mono">localStorage</code> trên trình duyệt này.</p>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button id="btn-api-key-delete" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 text-sm font-medium transition">Xóa Key</button>
+        <div class="flex items-center gap-2">
+          <button id="btn-api-key-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
+          <button id="btn-api-key-save" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition">Lưu Key</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VOCAB DETAIL & STROKE ORDER MODAL ==================== -->
+  <div id="vocab-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <h3 id="detail-hanzi" class="font-hanzi text-4xl font-bold text-slate-900 dark:text-white"></h3>
+          <button id="btn-detail-speak" type="button" title="Nghe phát âm" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition">
+            <i data-lucide="volume-2" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <button id="btn-detail-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-1">
+        <div id="detail-pinyin" class="text-base font-semibold text-blue-600 dark:text-blue-400"></div>
+        <div id="detail-meaning" class="text-lg font-bold text-slate-800 dark:text-slate-100"></div>
+      </div>
+
+      <div id="detail-badges" class="flex flex-wrap items-center gap-1.5"></div>
+      <div id="detail-hanviet-box" class="hidden text-xs sm:text-sm text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-xl p-3">
+        <strong>Âm Hán Việt:</strong> <span id="detail-hanviet-text"></span>
+      </div>
+      <p id="detail-example-box" class="hidden text-xs sm:text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3"></p>
+      <p id="detail-note" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 hidden"></p>
+
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 flex flex-col items-center gap-3">
+        <div id="detail-writer-row" class="flex flex-wrap items-center justify-center gap-2"></div>
+        <button type="button" id="btn-detail-replay" class="hidden px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-xs font-medium transition flex items-center gap-1.5">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Xem lại nét viết</span>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+        <button type="button" id="btn-detail-hanviet" class="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 text-xs font-medium transition flex items-center gap-1.5">
+          <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+          <span>Xem âm Hán Việt</span>
+        </button>
+        <button type="button" id="btn-detail-radical-ai" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-xs font-medium transition flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Phân tích bộ thủ & ví dụ (AI)</span>
+        </button>
+      </div>
+      <div id="detail-radical-box" class="hidden text-xs text-slate-700 dark:text-slate-200 bg-indigo-50/60 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== AI SHORT READING MODAL ==================== -->
+  <div id="ai-reading-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <i data-lucide="book-open-text" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-semibold text-slate-900 dark:text-white">AI tạo bài đọc ngắn</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Tổng hợp tối đa 10 từ đang lọc thành đoạn văn luyện đọc.</p>
+          </div>
+        </div>
+        <button id="btn-ai-reading-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="ai-reading-body"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-ai-reading-speak" type="button" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-medium transition flex items-center gap-1.5">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+            <span>Nghe đọc cả đoạn</span>
+          </button>
+          <button id="btn-ai-reading-toggle-pinyin" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">Bật/Tắt Pinyin</button>
+          <button id="btn-ai-reading-toggle-vi" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-medium transition">Hiện/Ẩn bản dịch</button>
+        </div>
+        <button id="btn-ai-reading-regen" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition flex items-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>Tạo bài mới</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRMATION MODAL ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 shadow-xl space-y-4 animate-fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirm-title" class="font-semibold text-slate-900 dark:text-white">Xác nhận xóa</h3>
+          <p id="confirm-message" class="text-sm text-slate-500 dark:text-slate-400 mt-1">Bạn có chắc chắn muốn thực hiện thao tác này?</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hủy</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition">Xóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script type="module" src="js/main.js?v=20261202_6"></script>
+</body>
+</html>
