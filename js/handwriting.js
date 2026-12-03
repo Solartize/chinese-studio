@@ -392,6 +392,15 @@ function setHwGradeButtonsVisible(showAll, showAgainOnly = false) {
 
 let hwActiveQuizWriters = [];
 let hwActiveQuizCharIdx = 0;
+let hwBlindMode = false;
+
+function setHwBlindMode(enabled) {
+  hwBlindMode = Boolean(enabled);
+  const hwArea = document.getElementById('hw-mode-area');
+  if (hwArea && !hwArea.classList.contains('hidden') && state.hwSubMode === 'quiz' && hwQueue.length > 0 && hwIndex < hwQueue.length) {
+    renderHwCard();
+  }
+}
 
 function runHwQuizCharAt(charIdx, quizWriters, chars, item) {
   hwActiveQuizCharIdx = charIdx;
@@ -417,8 +426,13 @@ function runHwQuizCharAt(charIdx, quizWriters, chars, item) {
     statusEl.textContent = `Đang viết chữ thứ ${charIdx + 1}/${chars.length}`;
   }
 
+  let charMistakes = 0;
   writer.quiz({
     onMistake: () => {
+      charMistakes++;
+      if (hwBlindMode && charMistakes === 2 && typeof writer.showOutline === 'function') {
+        writer.showOutline();
+      }
       if (box) {
         box.classList.remove('animate-shake');
         void box.offsetWidth;
@@ -479,7 +493,7 @@ function renderHwCard() {
         width: size,
         height: size,
         padding: 6,
-        showOutline: true,
+        showOutline: !hwBlindMode,
         showCharacter: false,
         showHintAfterMisses: 3,
         strokeColor,

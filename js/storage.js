@@ -240,6 +240,49 @@
     function saveGrammar() {
       localStorage.setItem(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
       updateBadges();
+      if (typeof updateGrammarDueBadge === 'function') updateGrammarDueBadge();
+    }
+
+    function getDueGrammarList() {
+      const now = Date.now();
+      return state.grammar
+        .filter(g => (g.learned || (Number(g.srsLevel) || 0) > 0) && (Number(g.nextReviewAt) || 0) <= now)
+        .sort((a, b) => (Number(a.nextReviewAt) || 0) - (Number(b.nextReviewAt) || 0));
+    }
+
+    function updateGrammarSRS(grammarId, rating) {
+      const g = state.grammar.find(item => item.id === grammarId);
+      if (!g) return 1;
+      const now = Date.now();
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const prevLevel = Number(g.srsLevel) || 0;
+      const prevInterval = Number(g.intervalDays) || 0;
+      let nextLevel = prevLevel;
+      let nextInterval = 1;
+
+      if (rating === 'again') {
+        nextLevel = 0;
+        nextInterval = 1;
+      } else if (rating === 'hard') {
+        nextLevel = Math.max(1, prevLevel);
+        nextInterval = 1;
+      } else if (rating === 'easy') {
+        nextLevel = prevLevel + 2;
+        nextInterval = Math.max(7, Math.round((prevInterval || 2) * 2.5));
+      } else {
+        nextLevel = prevLevel + 1;
+        nextInterval = prevInterval <= 0 ? 3 : Math.max(3, Math.round(prevInterval * 2));
+      }
+
+      g.srsLevel = nextLevel;
+      g.intervalDays = nextInterval;
+      g.lastReviewedAt = now;
+      g.nextReviewAt = now + nextInterval * DAY_MS;
+      if (rating !== 'again') {
+        g.learned = true;
+      }
+      saveGrammar();
+      return nextInterval;
     }
 
     // Fisher-Yates strict shuffle
@@ -701,15 +744,14 @@
     // =========================================================================
     function initTheme() {
       const saved = localStorage.getItem(STORAGE_KEY_THEME);
-      if (saved === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+      const isDark = saved === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.classList.toggle('light', !isDark);
     }
 
     function toggleTheme() {
       const isDark = document.documentElement.classList.toggle('dark');
+      document.documentElement.classList.toggle('light', !isDark);
       localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
     }
 
@@ -1142,6 +1184,229 @@
       } catch (err) {
         cleanup();
         showToast('Không thể khởi động Micro. Vui lòng thử lại.', 'error');
+      }
+    }
+
+    const HSK_STARTER_PACKS = [
+      {
+        id: 'hsk12_core',
+        type: 'vocab',
+        title: 'HSK 1–2 Nền tảng cốt lõi',
+        badge: 'HSK 1–2 • 12 từ',
+        description: 'Các động từ, tính từ và cụm từ thiết yếu kèm câu ví dụ thực tế (thích hợp luyện Cloze).',
+        items: [
+          { hanzi: '喜欢', pinyin: 'xǐhuan', meaning: 'thích', pos: 'Động từ', hsk: 'HSK 1', topic: 'Giao tiếp', lesson: '1', examples: [{ zh: '我很喜欢学中文。', pinyin: 'Wǒ hěn xǐhuan xué Zhōngwén.', vi: 'Tôi rất thích học tiếng Trung.' }] },
+          { hanzi: '认识', pinyin: 'rènshi', meaning: 'quen biết', pos: 'Động từ', hsk: 'HSK 1', topic: 'Giao tiếp', lesson: '1', examples: [{ zh: '很高兴认识你。', pinyin: 'Hěn gāoxìng rènshi nǐ.', vi: 'Rất vui được làm quen với bạn.' }] },
+          { hanzi: '朋友', pinyin: 'péngyou', meaning: 'bạn bè', pos: 'Danh từ', hsk: 'HSK 1', topic: 'Giao tiếp', lesson: '1', examples: [{ zh: '他是我的好朋友。', pinyin: 'Tā shì wǒ de hǎo péngyou.', vi: 'Anh ấy là bạn tốt của tôi.' }] },
+          { hanzi: '工作', pinyin: 'gōngzuò', meaning: 'làm việc, công việc', pos: 'Động từ', hsk: 'HSK 1', topic: 'Công việc', lesson: '2', examples: [{ zh: '你在哪儿工作？', pinyin: 'Nǐ zài nǎr gōngzuò?', vi: 'Bạn làm việc ở đâu?' }] },
+          { hanzi: '学习', pinyin: 'xuéxí', meaning: 'học tập', pos: 'Động từ', hsk: 'HSK 1', topic: 'Học tập', lesson: '2', examples: [{ zh: '我每天学习汉语。', pinyin: 'Wǒ měitiān xuéxí Hànyǔ.', vi: 'Tôi học tiếng Hán mỗi ngày.' }] },
+          { hanzi: '准备', pinyin: 'zhǔnbèi', meaning: 'chuẩn bị', pos: 'Động từ', hsk: 'HSK 2', topic: 'Sinh hoạt', lesson: '3', examples: [{ zh: '我已经准备好了。', pinyin: 'Wǒ yǐjīng zhǔnbèi hǎo le.', vi: 'Tôi đã chuẩn bị xong rồi.' }] },
+          { hanzi: '帮助', pinyin: 'bāngzhù', meaning: 'giúp đỡ', pos: 'Động từ', hsk: 'HSK 2', topic: 'Giao tiếp', lesson: '3', examples: [{ zh: '谢谢你的帮助。', pinyin: 'Xièxie nǐ de bāngzhù.', vi: 'Cảm ơn sự giúp đỡ của bạn.' }] },
+          { hanzi: '觉得', pinyin: 'juéde', meaning: 'cảm thấy, cho rằng', pos: 'Động từ', hsk: 'HSK 2', topic: 'Giao tiếp', lesson: '4', examples: [{ zh: '我觉得今天很冷。', pinyin: 'Wǒ juéde jīntiān hěn lěng.', vi: 'Tôi cảm thấy hôm nay rất lạnh.' }] },
+          { hanzi: '希望', pinyin: 'xīwàng', meaning: 'hy vọng', pos: 'Động từ', hsk: 'HSK 2', topic: 'Giao tiếp', lesson: '4', examples: [{ zh: '我希望明天不下雨。', pinyin: 'Wǒ xīwàng míngtiān bú xiàyǔ.', vi: 'Tôi hy vọng ngày mai không mưa.' }] },
+          { hanzi: '介绍', pinyin: 'jièshào', meaning: 'giới thiệu', pos: 'Động từ', hsk: 'HSK 2', topic: 'Giao tiếp', lesson: '5', examples: [{ zh: '请让我介绍一下。', pinyin: 'Qǐng ràng wǒ jièshào yíxià.', vi: 'Xin hãy để tôi giới thiệu một chút.' }] },
+          { hanzi: '便宜', pinyin: 'piányi', meaning: 'rẻ', pos: 'Tính từ', hsk: 'HSK 2', topic: 'Mua sắm', lesson: '5', examples: [{ zh: '这件衣服很便宜。', pinyin: 'Zhè jiàn yīfu hěn piányi.', vi: 'Bộ quần áo này rất rẻ.' }] },
+          { hanzi: '运动', pinyin: 'yùndòng', meaning: 'vận động, thể thao', pos: 'Động từ', hsk: 'HSK 2', topic: 'Sức khỏe', lesson: '6', examples: [{ zh: '我喜欢早上运动。', pinyin: 'Wǒ xǐhuan zǎoshang yùndòng.', vi: 'Tôi thích tập thể dục buổi sáng.' }] }
+        ]
+      },
+      {
+        id: 'hsk3_daily',
+        type: 'vocab',
+        title: 'HSK 3 Giao tiếp & Đời sống',
+        badge: 'HSK 3 • 12 từ',
+        description: 'Từ vựng HSK 3 hay gặp trong hội thoại công việc, du lịch và diễn đạt cảm xúc.',
+        items: [
+          { hanzi: '决定', pinyin: 'juédìng', meaning: 'quyết định', pos: 'Động từ', hsk: 'HSK 3', topic: 'Công việc', lesson: '1', examples: [{ zh: '我决定去北京学习。', pinyin: 'Wǒ juédìng qù Běijīng xuéxí.', vi: 'Tôi quyết định đi Bắc Kinh học.' }] },
+          { hanzi: '影响', pinyin: 'yǐngxiǎng', meaning: 'ảnh hưởng', pos: 'Động từ', hsk: 'HSK 3', topic: 'Công việc', lesson: '2', examples: [{ zh: '天气会影响我们的计划。', pinyin: 'Tiānqì huì yǐngxiǎng wǒmen de jìhuà.', vi: 'Thời tiết sẽ ảnh hưởng đến kế hoạch của chúng ta.' }] },
+          { hanzi: '解决', pinyin: 'jiějué', meaning: 'giải quyết', pos: 'Động từ', hsk: 'HSK 3', topic: 'Công việc', lesson: '2', examples: [{ zh: '这个问题很容易解决。', pinyin: 'Zhège wèntí hěn róngyì jiějué.', vi: 'Vấn đề này rất dễ giải quyết.' }] },
+          { hanzi: '关心', pinyin: 'guānxīn', meaning: 'quan tâm', pos: 'Động từ', hsk: 'HSK 3', topic: 'Gia đình', lesson: '3', examples: [{ zh: '妈妈很关心我的身体。', pinyin: 'Māma hěn guānxīn wǒ de shēntǐ.', vi: 'Mẹ rất quan tâm đến sức khỏe của tôi.' }] },
+          { hanzi: '安静', pinyin: 'ānjìng', meaning: 'yên tĩnh', pos: 'Tính từ', hsk: 'HSK 3', topic: 'Sinh hoạt', lesson: '3', examples: [{ zh: '图书馆里非常安静。', pinyin: 'Túshūguǎn lǐ fēicháng ānjìng.', vi: 'Trong thư viện vô cùng yên tĩnh.' }] },
+          { hanzi: '变化', pinyin: 'biànhuà', meaning: 'thay đổi, biến hóa', pos: 'Danh từ', hsk: 'HSK 3', topic: 'Sinh hoạt', lesson: '4', examples: [{ zh: '这里的变化真大。', pinyin: 'Zhèlǐ de biànhuà zhēn dà.', vi: 'Sự thay đổi ở đây thật lớn.' }] },
+          { hanzi: '清楚', pinyin: 'qīngchu', meaning: 'rõ ràng', pos: 'Tính từ', hsk: 'HSK 3', topic: 'Học tập', lesson: '4', examples: [{ zh: '老师讲得很清楚。', pinyin: 'Lǎoshī jiǎng de hěn qīngchu.', vi: 'Giáo viên giảng rất rõ ràng.' }] },
+          { hanzi: '方便', pinyin: 'fāngbiàn', meaning: 'thuận tiện', pos: 'Tính từ', hsk: 'HSK 3', topic: 'Du lịch', lesson: '5', examples: [{ zh: '坐地铁去机场很方便。', pinyin: 'Zuò dìtiě qù jīchǎng hěn fāngbiàn.', vi: 'Đi tàu điện ngầm ra sân bay rất tiện.' }] },
+          { hanzi: '满意', pinyin: 'mǎnyì', meaning: 'hài lòng', pos: 'Tính từ', hsk: 'HSK 3', topic: 'Mua sắm', lesson: '5', examples: [{ zh: '我对这个结果很满意。', pinyin: 'Wǒ duì zhège jiéguǒ hěn mǎnyì.', vi: 'Tôi rất hài lòng với kết quả này.' }] },
+          { hanzi: '记得', pinyin: 'jìde', meaning: 'nhớ (không quên)', pos: 'Động từ', hsk: 'HSK 3', topic: 'Học tập', lesson: '6', examples: [{ zh: '你还记得他的名字吗？', pinyin: 'Nǐ hái jìde tā de míngzi ma?', vi: 'Bạn còn nhớ tên anh ấy không?' }] },
+          { hanzi: '选择', pinyin: 'xuǎnzé', meaning: 'lựa chọn', pos: 'Động từ', hsk: 'HSK 3', topic: 'Công việc', lesson: '6', examples: [{ zh: '这是一个很好的选择。', pinyin: 'Zhè shì yí gè hěn hǎo de xuǎnzé.', vi: 'Đây là một lựa chọn rất tốt.' }] },
+          { hanzi: '努力', pinyin: 'nǔlì', meaning: 'nỗ lực, cố gắng', pos: 'Tính từ', hsk: 'HSK 3', topic: 'Học tập', lesson: '7', examples: [{ zh: '他学习一直很努力。', pinyin: 'Tā xuéxí yìzhí hěn nǔlì.', vi: 'Anh ấy học tập luôn rất nỗ lực.' }] }
+        ]
+      },
+      {
+        id: 'hsk3_grammar',
+        type: 'grammar',
+        title: 'HSK 3 Ngữ pháp trọng tâm',
+        badge: 'HSK 3 • 5 cấu trúc',
+        description: '5 mẫu câu kinh điển của HSK 3 kèm sẵn câu luyện dịch để ôn tập & trộn hỗn hợp ngay.',
+        items: [
+          {
+            name: 'Vì... nên...',
+            formula: '因为...所以...',
+            note: 'Biểu thị quan hệ nhân quả. Có thể dùng cả cặp hoặc lược bỏ một vế.',
+            sentences: [
+              { vi: 'Vì hôm nay trời mưa, nên tôi ở nhà đọc sách.', zh: '因为今天下雨，所以我在家看书。' },
+              { vi: 'Vì anh ấy rất bận, nên không thể đến tham gia.', zh: '因为他很忙，所以不能来参加。' },
+              { vi: 'Vì tiếng Trung rất thú vị, nên tôi học mỗi ngày.', zh: '因为中文很有意思，所以我每天都学。' }
+            ]
+          },
+          {
+            name: 'Ngày càng...',
+            formula: '越来越...',
+            note: 'Biểu thị mức độ tăng dần theo thời gian (越来越 + Tính từ / Động từ tâm lý).',
+            sentences: [
+              { vi: 'Tiếng Trung của bạn nói ngày càng tốt.', zh: '你的中文说得越来越好。' },
+              { vi: 'Thời tiết ngày càng lạnh rồi.', zh: '天气越来越冷了。' },
+              { vi: 'Tôi ngày càng thích thành phố này.', zh: '我越来越喜欢这个城市了。' }
+            ]
+          },
+          {
+            name: 'Ngoài... ra, còn...',
+            formula: '除了...以外，还...',
+            note: 'Bổ sung thêm nội dung cùng loại phía sau.',
+            sentences: [
+              { vi: 'Ngoài tiếng Trung ra, tôi còn biết nói tiếng Anh.', zh: '除了中文以外，我还会说英文。' },
+              { vi: 'Ngoài táo ra, cô ấy còn mua một ít chuối.', zh: '除了苹果以外，她还买了一些香蕉。' },
+              { vi: 'Ngoài cuối tuần ra, ngày nào tôi cũng đi làm.', zh: '除了周末以外，我每天都去上班。' }
+            ]
+          },
+          {
+            name: 'Vừa... vừa...',
+            formula: '一边...一边...',
+            note: 'Hai hành động diễn ra đồng thời cùng một lúc.',
+            sentences: [
+              { vi: 'Anh ấy thích vừa nghe nhạc vừa làm bài tập.', zh: '他喜欢一边听音乐一边做作业。' },
+              { vi: 'Chúng ta vừa ăn cơm vừa nói chuyện nhé.', zh: '我们一边吃饭一边聊天吧。' },
+              { vi: 'Tôi vừa uống cà phê vừa đọc báo.', zh: '我一边喝咖啡一边看报纸。' }
+            ]
+          },
+          {
+            name: 'Càng... càng...',
+            formula: '越...越...',
+            note: 'Biểu thị sự biến đổi của vế sau phụ thuộc vào mức độ của vế trước.',
+            sentences: [
+              { vi: 'Mưa càng rơi càng lớn.', zh: '雨越下越大。' },
+              { vi: 'Bạn càng luyện viết nhiều, chữ Hán càng đẹp.', zh: '你越练习写，汉字越好看。' },
+              { vi: 'Cuốn sách này càng đọc càng thấy hay.', zh: '这本书越看越有意思。' }
+            ]
+          }
+        ]
+      }
+    ];
+
+    function renderStarterPacksModal() {
+      const listEl = document.getElementById('starter-packs-list');
+      if (!listEl) return;
+
+      const existingHanzi = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+      const existingFormulas = new Set(state.grammar.map(g => normalizeChinese(g.formula)));
+
+      listEl.innerHTML = HSK_STARTER_PACKS.map(pack => {
+        const newCount = pack.type === 'vocab'
+          ? pack.items.filter(it => !existingHanzi.has(String(it.hanzi || '').trim())).length
+          : pack.items.filter(it => !existingFormulas.has(normalizeChinese(it.formula))).length;
+        const total = pack.items.length;
+        return `
+          <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-semibold text-sm text-slate-900 dark:text-white">${escapeHtml(pack.title)}</h4>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">${escapeHtml(pack.badge)}</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(pack.description)}</p>
+              <div class="text-[11px] font-medium ${newCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">
+                ${newCount > 0 ? `Có thể nạp thêm ${newCount}/${total} mục mới` : 'Bạn đã có toàn bộ các mục trong gói này'}
+              </div>
+            </div>
+            <button type="button" data-import-pack="${pack.id}" ${newCount === 0 ? 'disabled' : ''}
+              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shrink-0 ${newCount > 0
+                ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'}">
+              ${newCount > 0 ? `Nạp +${newCount} mục` : 'Đã nạp đủ'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-import-pack]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          importStarterPack(btn.dataset.importPack);
+        });
+      });
+    }
+
+    function importStarterPack(packId) {
+      const pack = HSK_STARTER_PACKS.find(p => p.id === packId);
+      if (!pack) return;
+      let added = 0;
+
+      if (pack.type === 'vocab') {
+        const existing = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+        pack.items.forEach(it => {
+          const h = String(it.hanzi || '').trim();
+          if (!h || existing.has(h)) return;
+          existing.add(h);
+          state.vocab.unshift({
+            id: generateId('v'),
+            hanzi: h,
+            pinyin: it.pinyin || '',
+            meaning: it.meaning || '',
+            pos: it.pos || '',
+            topic: it.topic || '',
+            hsk: it.hsk || '',
+            lesson: it.lesson || '',
+            note: '',
+            examples: Array.isArray(it.examples) ? it.examples : [],
+            learned: false,
+            correctCount: 0,
+            wrongCount: 0,
+            srsLevel: 0,
+            intervalDays: 0,
+            nextReview: 0,
+            createdAt: Date.now()
+          });
+          if (it.topic && !state.topics.includes(it.topic)) {
+            state.topics.push(it.topic);
+          }
+          added++;
+        });
+        if (added > 0) {
+          saveTopics();
+          saveVocab();
+          if (typeof renderTopicOptions === 'function') renderTopicOptions();
+          if (typeof renderLessonFilterOptions === 'function') renderLessonFilterOptions();
+          if (typeof renderVocabList === 'function') renderVocabList();
+        }
+      } else if (pack.type === 'grammar') {
+        const existing = new Set(state.grammar.map(g => normalizeChinese(g.formula)));
+        pack.items.forEach(it => {
+          const norm = normalizeChinese(it.formula);
+          if (!norm || existing.has(norm)) return;
+          existing.add(norm);
+          state.grammar.unshift({
+            id: generateId('g'),
+            name: it.name,
+            formula: it.formula,
+            note: it.note || '',
+            sentences: Array.isArray(it.sentences) ? it.sentences : [],
+            learned: false,
+            srsLevel: 0,
+            intervalDays: 0,
+            nextReviewAt: 0,
+            lastReviewedAt: 0,
+            createdAt: Date.now()
+          });
+          added++;
+        });
+        if (added > 0) {
+          saveGrammar();
+          if (typeof renderGrammarList === 'function') renderGrammarList();
+          if (typeof populatePracticeSelect === 'function') populatePracticeSelect();
+        }
+      }
+
+      renderStarterPacksModal();
+      if (added > 0) {
+        showToast(`Đã nạp ${added} mục từ "${pack.title}" vào kho học!`, 'success');
+      } else {
+        showToast('Tất cả mục trong gói này đã có sẵn trong kho của bạn.', 'info');
       }
     }
 

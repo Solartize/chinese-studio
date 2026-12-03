@@ -609,14 +609,59 @@
       }
 
       const showPinyin = state.pinyinQuizMode === 'always' || (state.pinyinQuizMode === 'after' && state.quiz.answered);
+      if (state.quizFormat === 'cloze') {
+        const cloze = state.quiz.currentCloze;
+        pinyinEl.innerHTML = showPinyin && q.pinyin ? renderColoredPinyin(q.pinyin) : '';
+        if (cloze && cloze.hasSentence) {
+          noteEl.textContent = cloze.vi ? `Nghĩa câu: ${cloze.vi}` : '';
+        } else {
+          noteEl.textContent = state.quiz.answered && q.note ? `Ghi chú: ${q.note}` : '';
+        }
+        return;
+      }
       pinyinEl.innerHTML = showPinyin && q.pinyin ? renderColoredPinyin(q.pinyin) : '';
       noteEl.textContent = state.quiz.answered && q.note ? `Ghi chú: ${q.note}` : '';
+    }
+
+    function buildClozeContext(q) {
+      const target = String(q?.hanzi || '').trim();
+      if (!target) return { hasSentence: false };
+
+      let matched = null;
+      if (Array.isArray(q.examples) && q.examples.length > 0) {
+        matched = q.examples.find(ex => ex && String(ex.zh || '').includes(target)) || q.examples[0];
+      }
+      if (!matched && Array.isArray(state.grammar)) {
+        for (const g of state.grammar) {
+          const found = (g.sentences || []).find(s => s && String(s.zh || '').includes(target));
+          if (found) {
+            matched = found;
+            break;
+          }
+        }
+      }
+
+      if (matched && String(matched.zh || '').includes(target)) {
+        const parts = String(matched.zh).split(target);
+        const blankHtml = '<span class="inline-block min-w-[3rem] px-2 py-0.5 mx-1 rounded-lg border-b-2 border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 font-bold text-center">____</span>';
+        const maskedHtml = parts.map(p => escapeHtml(p)).join(blankHtml);
+        return {
+          hasSentence: true,
+          maskedHtml,
+          fullZh: matched.zh,
+          vi: matched.vi || '',
+          pinyin: matched.pinyin || ''
+        };
+      }
+
+      return { hasSentence: false, vi: q.meaning || '', note: q.note || '' };
     }
 
     function renderQuizQuestion() {
       const q = state.quiz.questions[state.quiz.currentIndex];
       const total = state.quiz.questions.length;
       state.quiz.answered = false;
+      state.quiz.currentCloze = state.quizFormat === 'cloze' ? buildClozeContext(q) : null;
 
       const modeLabels = {
         quick10: 'Quiz nhanh (10 từ)',
@@ -633,9 +678,21 @@
       const promptEl = document.getElementById('quiz-hanzi');
       const audioPromptBtn = document.getElementById('btn-quiz-audio-prompt');
       const speakBtn = document.getElementById('btn-quiz-speak');
-      const useTyping = state.quizFormat === 'typing' || state.vocab.length < 4;
+      const isCloze = state.quizFormat === 'cloze';
+      const useTyping = !isCloze && (state.quizFormat === 'typing' || state.vocab.length < 4);
 
-      if (state.quizDirection === 'audio-zh') {
+      if (isCloze) {
+        if (audioPromptBtn) audioPromptBtn.classList.add('hidden');
+        if (speakBtn) speakBtn.classList.add('hidden');
+        const cloze = state.quiz.currentCloze;
+        if (cloze && cloze.hasSentence) {
+          promptEl.className = 'text-xl sm:text-2xl font-hanzi font-semibold leading-relaxed text-slate-900 dark:text-white';
+          promptEl.innerHTML = cloze.maskedHtml;
+        } else {
+          promptEl.className = 'text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white';
+          promptEl.textContent = q.meaning;
+        }
+      } else if (state.quizDirection === 'audio-zh') {
         promptEl.classList.add('hidden');
         promptEl.className = 'hidden font-hanzi text-6xl sm:text-7xl font-bold tracking-wide text-slate-900 dark:text-white select-all';
         promptEl.textContent = q.hanzi;
@@ -674,7 +731,7 @@
         selfCheckContainer.classList.add('hidden');
         optionsContainer.classList.remove('hidden');
 
-        const distractors = state.quizDirection === 'zh-pinyin'
+        const distractors = (!isCloze && state.quizDirection === 'zh-pinyin')
           ? generatePinyinDistractors(q, 3)
           : pickUniqueMeaningDistractors(q, 3);
         const options = shuffleArray([q, ...distractors]);
@@ -684,7 +741,9 @@
           <button type="button" data-opt-idx="${idx}" onclick="selectQuizOption(${idx})"
             class="quiz-opt-btn group text-left p-4 rounded-xl border-2 border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition flex items-center gap-3">
             <span class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 group-hover:border-blue-400 group-hover:text-blue-600">${idx + 1}</span>
-            ${state.quizDirection === 'audio-zh'
+            ${isCloze
+              ? `<span class="font-hanzi text-2xl font-bold text-slate-800 dark:text-slate-100">${escapeHtml(opt.hanzi)}</span>`
+              : state.quizDirection === 'audio-zh'
               ? `<div class="flex flex-wrap items-baseline gap-2"><span class="font-hanzi text-2xl font-bold text-slate-800 dark:text-slate-100">${escapeHtml(opt.hanzi)}</span><span class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">— ${escapeHtml(opt.meaning)}</span></div>`
               : state.quizDirection === 'zh-pinyin'
                 ? `<span class="text-lg font-semibold text-blue-600 dark:text-blue-400">${escapeHtml(opt.pinyin || '')}</span>`
@@ -736,7 +795,7 @@
     function startQuizCountdown(q) {
       stopQuizCountdown();
       const limitSec = Number(state.timeLimitSeconds) || 0;
-      const isTimedFormat = state.quizFormat === 'choice' || state.quizFormat === 'typing';
+      const isTimedFormat = state.quizFormat === 'choice' || state.quizFormat === 'typing' || state.quizFormat === 'cloze';
       if (!state.quiz.active || state.quiz.answered || limitSec <= 0 || !isTimedFormat) return;
 
       const wrapper = document.getElementById('quiz-timer-wrapper');
@@ -988,8 +1047,15 @@
       const speakBtn = document.getElementById('btn-quiz-speak');
       if (speakBtn) speakBtn.classList.remove('hidden');
 
-      const useTyping = state.quizFormat === 'typing' || state.vocab.length < 4;
-      if (state.autoSpeak && q?.hanzi && (state.quizDirection === 'vi-zh' || state.quizDirection === 'zh-pinyin' || useTyping)) {
+      const useTyping = state.quizFormat !== 'cloze' && (state.quizFormat === 'typing' || state.vocab.length < 4);
+      const cloze = state.quizFormat === 'cloze' ? state.quiz.currentCloze : null;
+      if (cloze && cloze.hasSentence) {
+        const promptEl = document.getElementById('quiz-hanzi');
+        if (promptEl) {
+          promptEl.innerHTML = escapeHtml(cloze.fullZh).split(escapeHtml(q.hanzi)).join(`<span class="text-blue-600 dark:text-blue-400 underline decoration-2 underline-offset-4">${escapeHtml(q.hanzi)}</span>`);
+        }
+        if (state.autoSpeak) speakChinese(cloze.fullZh);
+      } else if (state.autoSpeak && q?.hanzi && (state.quizDirection === 'vi-zh' || state.quizDirection === 'zh-pinyin' || useTyping || state.quizFormat === 'cloze')) {
         speakChinese(q.hanzi);
       }
 

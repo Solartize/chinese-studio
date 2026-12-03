@@ -356,37 +356,51 @@
     }
 
     function tokenizeChineseSentenceForScramble(zhStr) {
-      const clean = String(zhStr || '')
-        .replace(/[。！？，、；：“”‘’（）().,!?;:'"《》【】\s]+/g, '')
-        .trim();
-      if (!clean) return [];
+      const raw = String(zhStr || '').trim();
+      if (!raw) return [];
 
-      const knownWords = Array.from(new Set(
-        state.vocab
-          .map(v => String(v.hanzi || '').trim())
-          .filter(h => h.length >= 2 && /[\u4e00-\u9fff]/.test(h))
-      )).sort((a, b) => b.length - a.length);
+      const punctRe = /^[。！？，、；：“”‘’（）().,!?;:'"《》【】\s]+$/;
+      let chunks = [];
 
-      const chunks = [];
-      let i = 0;
-      while (i < clean.length) {
-        let matchedWord = '';
-        for (const w of knownWords) {
-          if (clean.startsWith(w, i)) {
-            matchedWord = w;
-            break;
+      if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+        const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+        for (const seg of segmenter.segment(raw)) {
+          const text = seg.segment.trim();
+          if (!text || punctRe.test(text)) continue;
+          const cleanedSeg = text.replace(/[。！？，、；：“”‘’（）().,!?;:'"《》【】\s]+/g, '');
+          if (cleanedSeg) chunks.push(cleanedSeg);
+        }
+      } else {
+        const clauses = raw.split(/[。！？，、；：“”‘’（）().,!?;:'"《》【】\s]+/).filter(Boolean);
+        const knownWords = Array.from(new Set(
+          state.vocab
+            .map(v => String(v.hanzi || '').trim())
+            .filter(h => h.length >= 2 && /[\u4e00-\u9fff]/.test(h))
+        )).sort((a, b) => b.length - a.length);
+
+        for (const clause of clauses) {
+          let i = 0;
+          while (i < clause.length) {
+            let matchedWord = '';
+            for (const w of knownWords) {
+              if (clause.startsWith(w, i)) {
+                matchedWord = w;
+                break;
+              }
+            }
+            if (matchedWord) {
+              chunks.push(matchedWord);
+              i += matchedWord.length;
+            } else {
+              const remaining = clause.length - i;
+              const step = remaining >= 3 ? 2 : 1;
+              chunks.push(clause.slice(i, i + step));
+              i += step;
+            }
           }
         }
-        if (matchedWord) {
-          chunks.push(matchedWord);
-          i += matchedWord.length;
-        } else {
-          const remaining = clean.length - i;
-          const step = remaining >= 3 ? 2 : 1;
-          chunks.push(clean.slice(i, i + step));
-          i += step;
-        }
       }
+
       if (chunks.length <= 1) return chunks;
       let shuffled = shuffleArray(chunks);
       if (shuffled.join('') === chunks.join('') && chunks.length > 1) {
@@ -444,6 +458,7 @@
       }
 
       document.getElementById('practice-formula-card')?.classList.remove('hidden');
+      document.getElementById('practice-custom-sentence-card')?.classList.remove('hidden');
       document.getElementById('btn-practice-ai-refresh')?.classList.remove('hidden');
       document.getElementById('btn-practice-toggle-learned')?.classList.remove('hidden');
 
@@ -455,8 +470,50 @@
       const formulaInput = document.getElementById('practice-formula-input');
       formulaInput.value = '';
       document.getElementById('practice-formula-feedback').classList.add('hidden');
+      document.getElementById('practice-srs-rating-bar')?.classList.add('hidden');
 
       renderPracticeSentences();
+    }
+
+    function updateGrammarDueBadge() {
+      if (typeof getDueGrammarList !== 'function') return;
+      const dueCount = getDueGrammarList().length;
+      const navBadge = document.getElementById('nav-grammar-due-badge');
+      const btnCount = document.getElementById('practice-srs-due-count');
+      if (navBadge) {
+        navBadge.textContent = String(dueCount);
+        navBadge.classList.toggle('hidden', dueCount <= 0);
+      }
+      if (btnCount) {
+        btnCount.textContent = String(dueCount);
+      }
+    }
+
+    function startGrammarSrsDue() {
+      const dueList = typeof getDueGrammarList === 'function' ? getDueGrammarList() : [];
+      if (dueList.length === 0) {
+        showToast('Tuyệt vời! Hôm nay không còn cấu trúc ngữ pháp nào đến hạn.', 'success');
+        return;
+      }
+      const target = dueList[0];
+      const sel = document.getElementById('practice-select');
+      if (sel) sel.value = target.id;
+      loadPracticeSession(target.id);
+      showToast(`Đang ôn cấu trúc đến hạn (${dueList.length} cấu trúc chờ ôn).`, 'info');
+    }
+
+    function rateCurrentGrammarSrs(rating) {
+      const gId = state.practice.currentGrammarId;
+      if (!gId || state.practice.isMixed) return;
+      const days = updateGrammarSRS(gId, rating);
+      if (typeof incrementDailyReviewCount === 'function') {
+        incrementDailyReviewCount();
+      }
+      const g = state.grammar.find(item => item.id === gId);
+      if (g) updatePracticeLearnedBtn(g);
+      renderGrammarList();
+      document.getElementById('practice-srs-rating-bar')?.classList.add('hidden');
+      showToast(`Đã lên lịch ôn lại cấu trúc này sau ${days} ngày (+1 tiến độ ngày)!`, 'success');
     }
 
     function startMixedGrammarPractice() {
@@ -484,10 +541,12 @@
       document.getElementById('practice-empty')?.classList.add('hidden');
       document.getElementById('practice-workspace')?.classList.remove('hidden');
       document.getElementById('practice-formula-card')?.classList.add('hidden');
+      document.getElementById('practice-custom-sentence-card')?.classList.add('hidden');
       document.getElementById('btn-practice-ai-refresh')?.classList.add('hidden');
       document.getElementById('btn-practice-save-ai')?.classList.add('hidden');
       document.getElementById('btn-practice-toggle-learned')?.classList.add('hidden');
       document.getElementById('btn-practice-quick-learned')?.classList.add('hidden');
+      document.getElementById('practice-srs-rating-bar')?.classList.add('hidden');
 
       renderPracticeSentences();
       showToast(`Đã tạo bài ôn hỗn hợp ${mixedItems.length} cấu trúc ngữ pháp!`, 'success');
@@ -668,6 +727,9 @@
       });
 
       lucide.createIcons({ root: document.getElementById('practice-sentences-list') });
+      if (!isMixed && g) {
+        document.getElementById('practice-srs-rating-bar')?.classList.remove('hidden');
+      }
       if (filledItems.length === 0) return;
 
       const key = getApiKey();

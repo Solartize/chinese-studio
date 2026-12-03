@@ -221,6 +221,23 @@
           }
         }
       });
+      document.getElementById('btn-open-starter-packs')?.addEventListener('click', () => {
+        if (typeof renderStarterPacksModal === 'function') renderStarterPacksModal();
+        document.getElementById('starter-packs-modal')?.classList.remove('hidden');
+      });
+      document.getElementById('btn-starter-close')?.addEventListener('click', () => {
+        document.getElementById('starter-packs-modal')?.classList.add('hidden');
+      });
+      document.getElementById('btn-starter-done')?.addEventListener('click', () => {
+        document.getElementById('starter-packs-modal')?.classList.add('hidden');
+      });
+
+      document.getElementById('btn-open-ai-topic')?.addEventListener('click', openAITopicModal);
+      document.getElementById('btn-ai-topic-close')?.addEventListener('click', closeAITopicModal);
+      document.getElementById('btn-ai-topic-cancel')?.addEventListener('click', closeAITopicModal);
+      document.getElementById('btn-ai-topic-run')?.addEventListener('click', runAITopicDeck);
+      document.getElementById('btn-ai-topic-save')?.addEventListener('click', saveAITopicDeck);
+
       document.getElementById('btn-ai-extract-vocab')?.addEventListener('click', openAIExtractModal);
       document.getElementById('btn-ai-extract-close')?.addEventListener('click', closeAIExtractModal);
       document.getElementById('btn-ai-extract-cancel')?.addEventListener('click', closeAIExtractModal);
@@ -567,6 +584,8 @@
             { id: 'confirm-modal', close: () => document.getElementById('confirm-cancel')?.click() },
             { id: 'vocab-detail-modal', close: closeVocabDetailModal },
             { id: 'ai-extract-modal', close: closeAIExtractModal },
+            { id: 'starter-packs-modal', close: () => document.getElementById('starter-packs-modal')?.classList.add('hidden') },
+            { id: 'ai-topic-modal', close: closeAITopicModal },
             { id: 'bulk-import-modal', close: closeBulkImportModal },
             { id: 'topic-modal', close: closeTopicModal },
             { id: 'gist-sync-modal', close: closeGistSyncModal },
@@ -692,7 +711,7 @@
           }
           return;
         }
-        if (!state.quiz.answered && state.quizFormat === 'choice' && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
+        if (!state.quiz.answered && (state.quizFormat === 'choice' || state.quizFormat === 'cloze') && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
           const idx = parseInt(e.key, 10) - 1;
           if (idx < state.quiz.options.length) selectQuizOption(idx);
         } else if (state.quiz.answered && e.key === 'Enter') {
@@ -790,6 +809,13 @@
         });
       });
       document.getElementById('btn-practice-mixed')?.addEventListener('click', startMixedGrammarPractice);
+      document.getElementById('btn-practice-srs-due')?.addEventListener('click', startGrammarSrsDue);
+      document.querySelectorAll('[data-grammar-srs]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          rateCurrentGrammarSrs(btn.dataset.grammarSrs);
+        });
+      });
+      if (typeof updateGrammarDueBadge === 'function') updateGrammarDueBadge();
       document.getElementById('btn-practice-ai-refresh').addEventListener('click', handlePracticeAIRefresh);
       document.getElementById('btn-practice-save-ai')?.addEventListener('click', handleSavePracticeAISentences);
       document.getElementById('btn-practice-ai-grade-custom')?.addEventListener('click', handlePracticeAICustomSentence);
@@ -967,6 +993,9 @@
         btn.addEventListener('click', () => {
           setHwSubMode(btn.dataset.hwSubmode);
         });
+      });
+      document.getElementById('chk-hw-blind')?.addEventListener('change', (e) => {
+        setHwBlindMode(e.target.checked);
       });
       document.getElementById('btn-hw-quiz-hint')?.addEventListener('click', () => {
         const writer = hwActiveQuizWriters[hwActiveQuizCharIdx];

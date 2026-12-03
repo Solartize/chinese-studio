@@ -903,3 +903,207 @@ Trả về đúng JSON object theo mẫu:
       }
     }
 
+    let aiTopicDeckDraft = { vocab: [], grammar: [], topic: '', hsk: 'HSK 3' };
+
+    function openAITopicModal() {
+      const modal = document.getElementById('ai-topic-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      document.getElementById('ai-topic-name')?.focus();
+    }
+
+    function closeAITopicModal() {
+      document.getElementById('ai-topic-modal')?.classList.add('hidden');
+    }
+
+    async function runAITopicDeck() {
+      const key = getApiKey();
+      if (!key) {
+        showToast('Vui lòng cài đặt OpenRouter API Key để dùng AI tạo bộ chủ đề.', 'error');
+        return;
+      }
+
+      const topic = document.getElementById('ai-topic-name')?.value.trim();
+      const hsk = document.getElementById('ai-topic-hsk')?.value || 'HSK 3';
+      const count = Number(document.getElementById('ai-topic-count')?.value) || 8;
+      if (!topic) {
+        showToast('Vui lòng nhập chủ đề cần tạo (VD: Đi khám bệnh).', 'info');
+        return;
+      }
+
+      const btn = document.getElementById('btn-ai-topic-run');
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang tạo bộ học...</span>`;
+      lucide.createIcons({ root: btn });
+
+      try {
+        const prompt = `Tạo bộ học tiếng Trung chủ đề "${topic}" trình độ ${hsk}, gồm đúng ${count} từ vựng và 2 cấu trúc ngữ pháp liên quan.
+Trả về đúng 1 JSON object:
+{
+  "vocab": [
+    { "hanzi": "...", "pinyin": "...", "meaning": "nghĩa tiếng Việt", "pos": "Danh từ|Động từ|Tính từ|Trạng từ|Cụm từ", "exampleZh": "1 câu ví dụ ngắn chứa từ này", "exampleVi": "dịch nghĩa câu ví dụ" }
+  ],
+  "grammar": [
+    { "name": "Tên cấu trúc tiếng Việt", "formula": "công thức tiếng Trung", "note": "cách dùng ngắn gọn", "sentences": [ { "vi": "câu tiếng Việt", "zh": "câu tiếng Trung" }, { "vi": "câu tiếng Việt 2", "zh": "câu tiếng Trung 2" } ] }
+  ]
+}
+Chỉ trả về JSON hợp lệ, không markdown.`;
+
+        const res = await callOpenRouterFreeJSON(
+          'Bạn là chuyên gia biên soạn giáo trình HSK. Chỉ trả về JSON hợp lệ.',
+          prompt,
+          key,
+          15000
+        );
+
+        const existingHanzi = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+        const existingFormulas = new Set(state.grammar.map(g => normalizeChinese(g.formula)));
+
+        const vocabList = Array.isArray(res?.vocab) ? res.vocab.map(v => ({
+          hanzi: String(v?.hanzi || '').trim(),
+          pinyin: String(v?.pinyin || '').trim(),
+          meaning: String(v?.meaning || '').trim(),
+          pos: String(v?.pos || '').trim(),
+          examples: v?.exampleZh ? [{ zh: String(v.exampleZh).trim(), pinyin: '', vi: String(v.exampleVi || '').trim() }] : [],
+          exists: existingHanzi.has(String(v?.hanzi || '').trim())
+        })).filter(v => v.hanzi && v.meaning) : [];
+
+        const grammarList = Array.isArray(res?.grammar) ? res.grammar.map(g => ({
+          name: String(g?.name || '').trim(),
+          formula: String(g?.formula || '').trim(),
+          note: String(g?.note || '').trim(),
+          sentences: Array.isArray(g?.sentences) ? g.sentences.filter(s => s?.vi && s?.zh) : [],
+          exists: existingFormulas.has(normalizeChinese(g?.formula || ''))
+        })).filter(g => g.name && g.formula) : [];
+
+        if (vocabList.length === 0 && grammarList.length === 0) {
+          throw new Error('AI không trả về dữ liệu hợp lệ.');
+        }
+
+        aiTopicDeckDraft = { vocab: vocabList, grammar: grammarList, topic, hsk };
+
+        const wrapper = document.getElementById('ai-topic-results-wrapper');
+        const summary = document.getElementById('ai-topic-summary');
+        const resultsEl = document.getElementById('ai-topic-results');
+        const saveBtn = document.getElementById('btn-ai-topic-save');
+
+        summary.textContent = `Chủ đề "${topic}" (${hsk}): ${vocabList.length} từ vựng & ${grammarList.length} cấu trúc ngữ pháp`;
+        resultsEl.innerHTML = [
+          ...vocabList.map((v, idx) => `
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs">
+              <input type="checkbox" class="ai-topic-vocab-chk mt-0.5 w-4 h-4 rounded text-violet-600" value="${idx}" ${v.exists ? '' : 'checked'} />
+              <div class="flex-1 space-y-0.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-hanzi text-base font-bold text-slate-900 dark:text-white">${escapeHtml(v.hanzi)}</span>
+                  <span class="text-blue-600 dark:text-blue-400 font-medium">${escapeHtml(v.pinyin)}</span>
+                  ${v.exists ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">Đã có</span>' : ''}
+                </div>
+                <div class="text-slate-700 dark:text-slate-200 font-medium">${escapeHtml(v.meaning)}</div>
+              </div>
+            </label>
+          `),
+          ...grammarList.map((g, idx) => `
+            <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 cursor-pointer text-xs">
+              <input type="checkbox" class="ai-topic-grammar-chk mt-0.5 w-4 h-4 rounded text-indigo-600" value="${idx}" ${g.exists ? '' : 'checked'} />
+              <div class="flex-1 space-y-0.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold">Ngữ pháp</span>
+                  <span class="font-semibold text-slate-900 dark:text-white">${escapeHtml(g.name)}</span>
+                  <span class="font-hanzi font-bold text-indigo-700 dark:text-indigo-300">${escapeHtml(g.formula)}</span>
+                </div>
+                ${g.note ? `<div class="text-slate-600 dark:text-slate-300">${escapeHtml(g.note)}</div>` : ''}
+              </div>
+            </label>
+          `)
+        ].join('');
+
+        wrapper?.classList.remove('hidden');
+        saveBtn?.classList.remove('hidden');
+      } catch (err) {
+        showToast(`Lỗi AI tạo bộ chủ đề: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        lucide.createIcons({ root: btn });
+      }
+    }
+
+    function saveAITopicDeck() {
+      const vocabIndices = Array.from(document.querySelectorAll('.ai-topic-vocab-chk:checked')).map(el => Number(el.value));
+      const grammarIndices = Array.from(document.querySelectorAll('.ai-topic-grammar-chk:checked')).map(el => Number(el.value));
+      if (vocabIndices.length === 0 && grammarIndices.length === 0) {
+        showToast('Hãy chọn ít nhất 1 mục để lưu.', 'info');
+        return;
+      }
+
+      let addedV = 0;
+      let addedG = 0;
+      const existingHanzi = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+      const existingFormulas = new Set(state.grammar.map(g => normalizeChinese(g.formula)));
+
+      vocabIndices.forEach(idx => {
+        const it = aiTopicDeckDraft.vocab[idx];
+        if (!it || existingHanzi.has(it.hanzi)) return;
+        existingHanzi.add(it.hanzi);
+        state.vocab.unshift({
+          id: generateId('v'),
+          hanzi: it.hanzi,
+          pinyin: it.pinyin,
+          meaning: it.meaning,
+          pos: it.pos || '',
+          topic: aiTopicDeckDraft.topic,
+          hsk: aiTopicDeckDraft.hsk,
+          lesson: '',
+          note: '',
+          examples: it.examples || [],
+          learned: false,
+          correctCount: 0,
+          wrongCount: 0,
+          srsLevel: 0,
+          intervalDays: 0,
+          nextReview: 0,
+          createdAt: Date.now()
+        });
+        addedV++;
+      });
+
+      grammarIndices.forEach(idx => {
+        const g = aiTopicDeckDraft.grammar[idx];
+        if (!g || existingFormulas.has(normalizeChinese(g.formula))) return;
+        existingFormulas.add(normalizeChinese(g.formula));
+        state.grammar.unshift({
+          id: generateId('g'),
+          name: g.name,
+          formula: g.formula,
+          note: g.note || '',
+          sentences: g.sentences || [],
+          learned: false,
+          srsLevel: 0,
+          intervalDays: 0,
+          nextReviewAt: 0,
+          lastReviewedAt: 0,
+          createdAt: Date.now()
+        });
+        addedG++;
+      });
+
+      if (aiTopicDeckDraft.topic && !state.topics.includes(aiTopicDeckDraft.topic)) {
+        state.topics.push(aiTopicDeckDraft.topic);
+        saveTopics();
+      }
+      if (addedV > 0) {
+        saveVocab();
+        renderTopicOptions?.();
+        renderVocabList?.();
+      }
+      if (addedG > 0) {
+        saveGrammar();
+        renderGrammarList?.();
+        populatePracticeSelect?.();
+      }
+
+      closeAITopicModal();
+      showToast(`Đã lưu ${addedV} từ vựng và ${addedG} cấu trúc ngữ pháp!`, 'success');
+    }
+
