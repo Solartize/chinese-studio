@@ -1,4 +1,119 @@
 ﻿// ==================== MODULE: GRAMMAR BANK & PRACTICE ====================
+    if (!state.selectedGrammarIds) {
+      state.selectedGrammarIds = new Set();
+    }
+
+    function updateGrammarSelectAllButtonUI(filtered = null) {
+      const btn = document.getElementById('btn-grammar-select-all');
+      if (!btn) return;
+      const list = filtered || getFilteredGrammarList();
+      const allSelected = list.length > 0 && list.every(g => state.selectedGrammarIds.has(g.id));
+      btn.innerHTML = allSelected
+        ? `<i data-lucide="square" class="w-3.5 h-3.5 text-slate-500"></i><span>Bỏ chọn tất cả</span>`
+        : `<i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-500"></i><span>Chọn tất cả</span>`;
+      window.lucide?.createIcons({ root: btn });
+    }
+
+    function updateGrammarBulkBar(filtered = null) {
+      const bar = document.getElementById('grammar-bulk-bar');
+      const countEl = document.getElementById('grammar-selected-count');
+      if (!bar || !countEl) return;
+      const count = state.selectedGrammarIds.size;
+      countEl.textContent = count;
+      bar.classList.toggle('hidden', count === 0);
+      updateGrammarSelectAllButtonUI(filtered);
+    }
+
+    function toggleSelectGrammar(id, checkboxEl = null) {
+      if (state.selectedGrammarIds.has(id)) state.selectedGrammarIds.delete(id);
+      else state.selectedGrammarIds.add(id);
+      const isChecked = state.selectedGrammarIds.has(id);
+      const card = checkboxEl?.closest('[data-grammar-card]');
+      if (card) {
+        card.classList.toggle('border-indigo-400', isChecked);
+        card.classList.toggle('dark:border-indigo-600', isChecked);
+        card.classList.toggle('ring-1', isChecked);
+        card.classList.toggle('ring-indigo-300', isChecked);
+        card.classList.toggle('dark:ring-indigo-700', isChecked);
+        card.classList.toggle('border-slate-200', !isChecked);
+        card.classList.toggle('dark:border-slate-800', !isChecked);
+      }
+      updateGrammarBulkBar();
+    }
+
+    function toggleSelectAllGrammar() {
+      const filtered = getFilteredGrammarList();
+      if (filtered.length === 0) {
+        showToast('Không có cấu trúc nào đang hiển thị để chọn.', 'info');
+        return;
+      }
+      const allSelected = filtered.every(g => state.selectedGrammarIds.has(g.id));
+      if (allSelected) {
+        filtered.forEach(g => state.selectedGrammarIds.delete(g.id));
+      } else {
+        filtered.forEach(g => state.selectedGrammarIds.add(g.id));
+      }
+      renderGrammarList();
+    }
+
+    function bulkMarkGrammarLearned() {
+      if (state.selectedGrammarIds.size === 0) return;
+      let updated = 0;
+      state.grammar.forEach(g => {
+        if (state.selectedGrammarIds.has(g.id)) {
+          g.learned = true;
+          updated++;
+        }
+      });
+      state.selectedGrammarIds.clear();
+      saveGrammar();
+      renderGrammarList();
+      showToast(`Đã đánh dấu ${updated} cấu trúc là Đã học!`, 'success');
+    }
+
+    function bulkDeleteGrammar() {
+      const count = state.selectedGrammarIds.size;
+      if (count === 0) return;
+      openConfirm('Xóa ngữ pháp hàng loạt', `Bạn có chắc muốn xóa ${count} cấu trúc ngữ pháp đang chọn?`, () => {
+        state.grammar = state.grammar.filter(g => !state.selectedGrammarIds.has(g.id));
+        state.selectedGrammarIds.forEach(id => {
+          state.revealedGrammarIds.delete(id);
+          state.expandedGrammarExampleIds.delete(id);
+        });
+        state.selectedGrammarIds.clear();
+        saveGrammar();
+        renderGrammarList();
+        showToast(`Đã xóa ${count} cấu trúc ngữ pháp.`, 'info');
+      });
+    }
+
+    function clearGrammarSelection() {
+      state.selectedGrammarIds.clear();
+      renderGrammarList();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const tabGrammar = document.getElementById('tab-grammar');
+      if (!tabGrammar) return;
+
+      tabGrammar.addEventListener('change', (e) => {
+        const chk = e.target.closest('[data-grammar-action="toggle-select"]');
+        if (!chk) return;
+        const id = chk.getAttribute('data-grammar-id');
+        if (id) toggleSelectGrammar(id, chk);
+      });
+
+      tabGrammar.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-grammar-action]');
+        if (!el) return;
+        const action = el.getAttribute('data-grammar-action');
+        if (action === 'select-all') toggleSelectAllGrammar();
+        else if (action === 'bulk-mark-learned') bulkMarkGrammarLearned();
+        else if (action === 'bulk-delete') bulkDeleteGrammar();
+        else if (action === 'bulk-clear') clearGrammarSelection();
+      });
+    });
+
     function updateGrammarFilterUI() {
       document.querySelectorAll('.grammar-filter-btn').forEach(btn => {
         const active = btn.dataset.grammarFilter === state.grammarFilter;
@@ -35,6 +150,10 @@
 
     function renderGrammarList() {
       const container = document.getElementById('grammar-list');
+      const existingIds = new Set(state.grammar.map(g => g.id));
+      state.selectedGrammarIds.forEach(id => {
+        if (!existingIds.has(id)) state.selectedGrammarIds.delete(id);
+      });
       const filtered = getFilteredGrammarList();
 
       if (filtered.length === 0) {
@@ -44,18 +163,23 @@
           </div>`;
         updateGrammarProgressStats();
         updateGrammarToggleAllFormulasBtn(filtered);
+        updateGrammarBulkBar(filtered);
         return;
       }
 
       container.innerHTML = filtered.map(g => {
         const isRevealed = state.revealedGrammarIds.has(g.id);
+        const isChecked = state.selectedGrammarIds.has(g.id);
         const sentences = Array.isArray(g.sentences) ? g.sentences : [];
         const isExamplesExpanded = sentences.length > 0 && state.expandedGrammarExampleIds.has(g.id);
         return `
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div data-grammar-card class="bg-white dark:bg-slate-900 rounded-2xl border ${isChecked ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-300 dark:ring-indigo-700' : 'border-slate-200 dark:border-slate-800'} p-5 shadow-sm flex flex-col justify-between gap-4 transition">
             <div class="space-y-2.5">
               <div class="flex items-start justify-between gap-2">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(g.name)}</h3>
+                <div class="flex items-start gap-2.5 min-w-0">
+                  <input type="checkbox" ${isChecked ? 'checked' : ''} data-grammar-action="toggle-select" data-grammar-id="${escapeHtml(g.id)}" title="Chọn cấu trúc này" class="mt-1 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0" />
+                  <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(g.name)}</h3>
+                </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <button type="button" data-grammar-action="edit" data-grammar-id="${escapeHtml(g.id)}" title="Sửa" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
                     <i data-lucide="pencil" class="w-4 h-4"></i>
@@ -123,6 +247,7 @@
       }).join('');
       updateGrammarProgressStats();
       updateGrammarToggleAllFormulasBtn(filtered);
+      updateGrammarBulkBar(filtered);
       window.lucide?.createIcons({ root: container });
     }
 
@@ -273,6 +398,7 @@
       if (!g) return;
       openConfirm('Xóa ngữ pháp', `Bạn có chắc muốn xóa cấu trúc "${g.name}"?`, () => {
         state.grammar = state.grammar.filter(item => item.id !== id);
+        state.selectedGrammarIds.delete(id);
         saveGrammar();
         renderGrammarList();
         showToast(`Đã xóa "${g.name}".`, 'info');

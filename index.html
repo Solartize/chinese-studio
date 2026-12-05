@@ -975,9 +975,31 @@
             <button type="button" data-grammar-filter="unlearned" class="grammar-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Chưa học</button>
             <button type="button" data-grammar-filter="learned" class="grammar-filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">Đã học</button>
           </div>
+          <button id="btn-grammar-select-all" type="button" data-grammar-action="select-all" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-500"></i>
+            <span>Chọn tất cả</span>
+          </button>
           <button id="btn-grammar-toggle-all-formulas" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center gap-1.5">
             <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i>
             <span>Hiện tất cả công thức</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Grammar Bulk Actions Bar -->
+      <div id="grammar-bulk-bar" class="hidden bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+        <div class="text-xs sm:text-sm font-medium text-indigo-800 dark:text-indigo-200">
+          Đã chọn <strong id="grammar-selected-count">0</strong> cấu trúc
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-grammar-bulk-mark-learned" type="button" data-grammar-action="bulk-mark-learned" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium transition">
+            Đánh dấu Đã học
+          </button>
+          <button id="btn-grammar-bulk-delete" type="button" data-grammar-action="bulk-delete" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition">
+            Xóa đã chọn
+          </button>
+          <button id="btn-grammar-bulk-clear" type="button" data-grammar-action="bulk-clear" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Bỏ chọn
           </button>
         </div>
       </div>
@@ -989,12 +1011,12 @@
     <!-- ==================== TAB 4: ÔN TẬP NGỮ PHÁP ==================== -->
     <section id="tab-practice" class="tab-panel hidden space-y-6 animate-fade-in">
       <!-- Selector Bar -->
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
-          <label for="practice-select" class="text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">Chọn cấu trúc:</label>
-          <select id="practice-select" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+        <div class="flex-1 min-w-0 sm:min-w-[240px] flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <label for="practice-select" class="text-sm font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">Chọn cấu trúc:</label>
+          <select id="practice-select" class="flex-1 min-w-0 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
         </div>
-        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
           <button id="btn-practice-toggle-learned" type="button" class="px-3.5 py-2.5 rounded-xl border text-sm font-medium transition flex items-center justify-center gap-1.5 shrink-0"></button>
           <button id="btn-practice-random" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white text-sm font-medium transition flex items-center justify-center gap-2 shrink-0">
             <i data-lucide="shuffle" class="w-4 h-4"></i>
