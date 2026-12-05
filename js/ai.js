@@ -1,6 +1,8 @@
 ﻿// ==================== MODULE: OPENROUTER AI HELPERS ====================
     function extractJSONFromText(rawText) {
-      const cleaned = String(rawText || '').trim()
+      const cleaned = String(rawText || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .trim()
         .replace(/^```(?:json)?\s*/i, '')
         .replace(/\s*```$/, '')
         .trim();
@@ -161,6 +163,11 @@
           if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
             const errMsg = errData?.error?.message || `HTTP ${res.status} ${res.statusText || ''}`.trim();
+            if (res.status === 401) {
+              const authErr = new Error(`OpenRouter API Key không hợp lệ (401): ${errMsg}`);
+              authErr.fatalAuth = true;
+              throw authErr;
+            }
             throw new Error(`${model}: ${errMsg}`);
           }
 
@@ -169,6 +176,7 @@
           if (!content) throw new Error(`${model}: API không trả về nội dung hợp lệ.`);
           return extractJSONFromText(content);
         } catch (err) {
+          if (err?.fatalAuth) throw err;
           lastErr = (err && err.name === 'AbortError')
             ? new Error(`${model}: Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`)
             : err;
@@ -234,7 +242,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>Đang điền...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là trợ lý từ điển tiếng Trung. Chỉ trả về đúng 1 JSON object hợp lệ, không giải thích thêm, không markdown.';
@@ -269,7 +277,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -310,7 +318,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>Đang điền...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là giáo viên tiếng Trung giàu kinh nghiệm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
@@ -344,7 +352,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -363,7 +371,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang tạo 5 câu mới...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const aiSentences = await generateSentencesWithOpenRouter(g, key);
@@ -377,7 +385,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -423,7 +431,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang chấm...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là giáo viên tiếng Trung bản ngữ. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
@@ -458,13 +466,13 @@ Trả về JSON object với đúng cấu trúc:
             </div>
           ` : ''}
         `;
-        lucide.createIcons({ root: fb });
+        window.lucide?.createIcons({ root: fb });
       } catch (err) {
         showToast(`Lỗi AI chấm câu tự đặt: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -501,7 +509,7 @@ Trả về JSON object với đúng cấu trúc:
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang trích xuất...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là giáo viên tiếng Trung. Chỉ trả về đúng 1 mảng JSON hợp lệ, không markdown, không giải thích thêm.';
@@ -563,7 +571,7 @@ Trả về JSON array, mỗi phần tử gồm:
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -638,7 +646,7 @@ Trả về JSON array, mỗi phần tử gồm:
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang tạo ví dụ...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là giáo viên tiếng Trung. Chỉ trả về đúng 1 JSON array hợp lệ, không markdown, không giải thích thêm.';
@@ -677,13 +685,13 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
             </button>
           </div>
         `).join('');
-        lucide.createIcons({ root: box });
+        window.lucide?.createIcons({ root: box });
       } catch (err) {
         showToast(`Lỗi tạo ví dụ AI: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -706,7 +714,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang chiết tự...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const systemPrompt = 'Bạn là giáo viên tiếng Trung chuyên sâu về chiết tự Hán tự và phân biệt từ dễ nhầm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
@@ -758,13 +766,13 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
             </button>
           </div>
         `;
-        lucide.createIcons({ root: box });
+        window.lucide?.createIcons({ root: box });
       } catch (err) {
         showToast(`Lỗi AI chiết tự: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -816,7 +824,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
         `).join('');
       }
       card.classList.remove('hidden');
-      lucide.createIcons({ root: card });
+      window.lucide?.createIcons({ root: card });
     }
 
     function playAIReadingAll() {
@@ -859,7 +867,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       const origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang viết bài đọc...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const wordListText = picked.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
@@ -899,7 +907,7 @@ Trả về đúng JSON object theo mẫu:
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -935,7 +943,7 @@ Trả về đúng JSON object theo mẫu:
       const origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang tạo bộ học...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const prompt = `Tạo bộ học tiếng Trung chủ đề "${topic}" trình độ ${hsk}, gồm đúng ${count} từ vựng và 2 cấu trúc ngữ pháp liên quan.
@@ -1025,7 +1033,7 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -1094,13 +1102,14 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
       }
       if (addedV > 0) {
         saveVocab();
-        renderTopicOptions?.();
-        renderVocabList?.();
+        if (typeof renderTopicSelects === 'function') renderTopicSelects();
+        if (typeof renderLessonSelects === 'function') renderLessonSelects();
+        if (typeof renderVocabList === 'function') renderVocabList();
       }
       if (addedG > 0) {
         saveGrammar();
-        renderGrammarList?.();
-        populatePracticeSelect?.();
+        if (typeof renderGrammarList === 'function') renderGrammarList();
+        if (typeof renderPracticeSelector === 'function') renderPracticeSelector();
       }
 
       closeAITopicModal();

@@ -114,7 +114,7 @@
         btn.className = 'px-2.5 py-1 rounded-full text-xs font-medium border transition flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700';
         btn.innerHTML = `<i data-lucide="circle" class="w-3.5 h-3.5"></i><span>Chưa học</span>`;
       }
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
     }
 
     function toggleVocabLearned(vocabItem) {
@@ -360,8 +360,11 @@
 
     function splitNormalizedMeanings(raw) {
       return String(raw || '')
+        .normalize('NFC')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/（[^）]*）/g, '')
         .split(/[,;/]/)
-        .map(s => s.trim().toLowerCase())
+        .map(s => s.trim().toLowerCase().replace(/\s+/g, ' '))
         .filter(Boolean);
     }
 
@@ -768,7 +771,7 @@
         document.getElementById('quiz-pinyin-tip')?.classList.toggle('hidden', state.quizDirection !== 'zh-pinyin');
         input.focus();
       }
-      lucide.createIcons({ root: document.getElementById('quiz-stage') });
+      window.lucide?.createIcons({ root: document.getElementById('quiz-stage') });
       startQuizCountdown(q);
     }
 
@@ -938,16 +941,8 @@
       let isCorrect = false;
       const normInputZh = normalizeChinese(rawVal);
       const normTargetZh = normalizeChinese(q.hanzi);
-      const userNormVi = rawVal.toLowerCase().replace(/\s+/g, ' ');
-      const meanings = String(q.meaning || '')
-        .split(/[,;/]/)
-        .map(s => s
-          .replace(/\([^)]*\)/g, '')
-          .replace(/（[^）]*）/g, '')
-          .trim()
-          .toLowerCase()
-          .replace(/\s+/g, ' '))
-        .filter(Boolean);
+      const userNormVi = rawVal.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+      const meanings = splitNormalizedMeanings(q.meaning);
 
       if (state.quizDirection === 'vi-zh') {
         isCorrect = normInputZh.length > 0 && normInputZh === normTargetZh;
@@ -1080,7 +1075,7 @@
       nextBtn.innerHTML = isLast
         ? `<span>Xem kết quả</span><i data-lucide="flag" class="w-4 h-4"></i>`
         : `<span>Câu tiếp theo</span><i data-lucide="arrow-right" class="w-4 h-4"></i>`;
-      lucide.createIcons({ root: document.getElementById('quiz-feedback') });
+      window.lucide?.createIcons({ root: document.getElementById('quiz-feedback') });
 
       if (isCorrect && state.autoNext) {
         const delayMs = state.autoSpeak ? (state.speechRate === 0.75 ? 1800 : 1500) : 900;
@@ -1146,7 +1141,7 @@
         missedWrapper.classList.add('hidden');
         retryMissedBtn.classList.add('hidden');
       }
-      lucide.createIcons({ root: document.getElementById('quiz-summary') });
+      window.lucide?.createIcons({ root: document.getElementById('quiz-summary') });
     }
 
     // =========================================================================
@@ -1251,7 +1246,7 @@ function renderFlashcard() {
 
   const actual = state.vocab.find(v => v.id === item.id) || item;
   updateLearnedToggleButton(document.getElementById('btn-fc-toggle-learned'), Boolean(actual.learned));
-  lucide.createIcons({ root: document.getElementById('flashcard-area') });
+  window.lucide?.createIcons({ root: document.getElementById('flashcard-area') });
 
   if (state.quizDirection === 'audio-zh' && item?.hanzi) {
     speakChinese(item.hanzi);

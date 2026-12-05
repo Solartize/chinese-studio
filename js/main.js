@@ -14,8 +14,9 @@
         }
       });
 
-      if (tabName !== 'quiz' && typeof stopQuizCountdown === 'function') {
-        stopQuizCountdown();
+      if (tabName !== 'quiz') {
+        if (typeof stopQuizCountdown === 'function') stopQuizCountdown();
+        if (typeof clearAutoNextTimer === 'function') clearAutoNextTimer();
       }
       if (tabName === 'vocab') {
         renderVocabList();
@@ -33,7 +34,7 @@
       } else if (tabName === 'practice') {
         renderPracticeSelector();
       }
-      lucide.createIcons({ root: target || document.body });
+      window.lucide?.createIcons({ root: target || document.body });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -75,7 +76,6 @@
       updatePracticeModeUI();
       updateQuizDeckInfoUI();
       updateGistSyncStatusUI();
-      switchTab('vocab');
 
       if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1004,6 +1004,38 @@
         }
       });
 
-      lucide.createIcons({ root: document.body });
+      document.getElementById('vocab-list')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-vocab-action]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-vocab-id');
+        const action = btn.getAttribute('data-vocab-action');
+        if (!id) return;
+        if (action === 'detail') openVocabDetailModal(id);
+        else if (action === 'edit') editVocab(id);
+        else if (action === 'delete') deleteVocab(id);
+        else if (action === 'toggle-learned') toggleVocabLearnedById(id);
+      });
+      document.getElementById('vocab-list')?.addEventListener('change', (e) => {
+        const chk = e.target.closest('[data-vocab-select-id]');
+        if (!chk) return;
+        const id = chk.getAttribute('data-vocab-select-id');
+        if (id) toggleSelectVocab(id);
+      });
+      document.getElementById('grammar-list')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-grammar-action]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-grammar-id');
+        const action = btn.getAttribute('data-grammar-action');
+        if (!id) return;
+        if (action === 'edit') editGrammar(id);
+        else if (action === 'delete') deleteGrammar(id);
+        else if (action === 'reveal') toggleRevealGrammar(id);
+        else if (action === 'toggle-learned') toggleGrammarLearnedById(id);
+        else if (action === 'examples') toggleGrammarExamples(id);
+        else if (action === 'practice') practiceGrammarById(id);
+      });
+
+      switchTab('vocab');
+      window.lucide?.createIcons({ root: document.body });
     });
 

@@ -124,13 +124,30 @@
       return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
+    function sanitizeId(rawId, prefix = 'id') {
+      const s = String(rawId || '').trim();
+      return /^[\w-]+$/.test(s) ? s : generateId(prefix);
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        localStorage.setItem(key, value);
+        return true;
+      } catch (err) {
+        if (typeof showToast === 'function') {
+          showToast('Không thể lưu vào bộ nhớ trình duyệt (có thể đã đầy dung lượng). Hãy sao lưu JSON ngay!', 'error');
+        }
+        return false;
+      }
+    }
+
     function normalizeGrammarItem(item) {
       const meaning = String(item?.meaning || '').trim();
       const name = String(item?.name || item?.title || meaning || '').trim();
       const formula = String(item?.formula || item?.pattern || '').trim();
       return {
         ...item,
-        id: item?.id || generateId('g'),
+        id: sanitizeId(item?.id, 'g'),
         name: name || formula,
         meaning: meaning || name || formula,
         formula: formula || name,
@@ -177,7 +194,7 @@
       }
       return {
         ...item,
-        id: item?.id || generateId('v'),
+        id: sanitizeId(item?.id, 'v'),
         hanzi: String(item?.hanzi || '').trim(),
         pinyin: String(item?.pinyin || '').trim(),
         meaning: String(item?.meaning || '').trim(),
@@ -222,23 +239,37 @@
         saveTopics();
         if (!rawGrammar) saveGrammar();
       } catch (err) {
+        try {
+          const ts = Date.now();
+          const corruptDump = {
+            vocab: localStorage.getItem(STORAGE_KEY_VOCAB),
+            grammar: localStorage.getItem(STORAGE_KEY_GRAMMAR),
+            topics: localStorage.getItem(STORAGE_KEY_TOPICS)
+          };
+          localStorage.setItem(`hanzi_studio_corrupt_backup_${ts}`, JSON.stringify(corruptDump));
+        } catch (_) {}
         state.vocab = [...STARTER_VOCAB];
         state.grammar = JSON.parse(JSON.stringify(STARTER_GRAMMAR));
         state.topics = [...DEFAULT_TOPICS];
+        setTimeout(() => {
+          if (typeof showToast === 'function') {
+            showToast('Phát hiện dữ liệu localStorage bị lỗi JSON. Đã sao lưu chuỗi gốc vào khóa dự phòng trước khi khởi tạo lại.', 'error');
+          }
+        }, 300);
       }
     }
 
     function saveTopics() {
-      localStorage.setItem(STORAGE_KEY_TOPICS, JSON.stringify(state.topics));
+      safeSetStorage(STORAGE_KEY_TOPICS, JSON.stringify(state.topics));
     }
 
     function saveVocab() {
-      localStorage.setItem(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab));
+      safeSetStorage(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab));
       updateBadges();
     }
 
     function saveGrammar() {
-      localStorage.setItem(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
+      safeSetStorage(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
       updateBadges();
       if (typeof updateGrammarDueBadge === 'function') updateGrammarDueBadge();
     }
@@ -439,7 +470,7 @@
         deleteBtn.classList.toggle('opacity-50', !key);
         deleteBtn.classList.toggle('cursor-not-allowed', !key);
       }
-      lucide.createIcons({ root: document.getElementById('api-key-modal') });
+      window.lucide?.createIcons({ root: document.getElementById('api-key-modal') });
     }
 
     function openApiKeyModal() {
@@ -505,7 +536,7 @@
       if (gistIdInput) gistIdInput.value = gistId;
       updateGistSyncStatusUI();
       document.getElementById('gist-sync-modal')?.classList.remove('hidden');
-      lucide.createIcons({ root: document.getElementById('gist-sync-modal') });
+      window.lucide?.createIcons({ root: document.getElementById('gist-sync-modal') });
     }
 
     function closeGistSyncModal() {
@@ -524,7 +555,7 @@
       return { token, gistId };
     }
 
-    async function pushDataToGist() {
+    async function pushDataToGist(skipConflictCheck = false) {
       const { token, gistId } = saveGistConfigFromInputs(true);
       if (!token) {
         showToast('Vui lòng nhập GitHub Personal Access Token (quyền gist).', 'error');
@@ -535,9 +566,35 @@
       const origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang đẩy...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
+        if (gistId && !skipConflictCheck) {
+          const checkRes = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+            headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' }
+          });
+          if (checkRes.ok) {
+            const remoteData = await checkRes.json();
+            const remoteFile = remoteData?.files?.[GIST_BACKUP_FILENAME];
+            if (remoteFile?.content) {
+              const remoteParsed = JSON.parse(remoteFile.content);
+              const remoteTs = remoteParsed?.exportedAt ? Date.parse(remoteParsed.exportedAt) : 0;
+              const localLastTs = Number(localStorage.getItem(STORAGE_KEY_LAST_BACKUP) || '0') || 0;
+              if (remoteTs > localLastTs + 5000) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+                window.lucide?.createIcons({ root: btn });
+                openConfirm(
+                  'Cảnh báo dữ liệu mới hơn trên Gist',
+                  `Gist hiện có bản sao lưu mới hơn (${new Date(remoteTs).toLocaleString('vi-VN')}). Bạn vẫn muốn đẩy đè dữ liệu từ máy này lên không? (Nên kéo về gộp thông minh trước).`,
+                  () => pushDataToGist(true)
+                );
+                return;
+              }
+            }
+          }
+        }
+
         const payload = {
           description: 'Hán Tự & Ngữ Pháp Studio - Backup Data',
           public: false,
@@ -591,7 +648,7 @@
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -606,7 +663,7 @@
       const origHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang kéo...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const headers = { 'Accept': 'application/vnd.github+json' };
@@ -628,17 +685,27 @@
         if (!parsed || !Array.isArray(parsed.vocab) || !Array.isArray(parsed.grammar)) {
           throw new Error('Dữ liệu trong Gist không đúng định dạng.');
         }
+        if (parsed.vocab.length === 0 && parsed.grammar.length === 0) {
+          throw new Error('Gist đang trống (0 từ vựng, 0 ngữ pháp). Đã hủy thao tác để tránh mất dữ liệu.');
+        }
 
         const pullMode = document.getElementById('gist-pull-mode')?.value === 'overwrite' ? 'overwrite' : 'merge';
         const modeDesc = pullMode === 'merge'
           ? 'Gộp thông minh với dữ liệu hiện tại (giữ tiến độ SRS/đã học cao hơn)?'
-          : 'Ghi đè toàn bộ dữ liệu hiện tại trên máy?';
+          : 'Ghi đè toàn bộ dữ liệu hiện tại trên máy? (Hệ thống sẽ tự lưu 1 bản dự phòng cục bộ trước khi ghi đè)';
 
         openConfirm(
           'Kéo dữ liệu từ GitHub Gist',
           `Tìm thấy ${parsed.vocab.length} từ vựng và ${parsed.grammar.length} cấu trúc ngữ pháp trên Gist. ${modeDesc}`,
           () => {
             if (pullMode === 'overwrite') {
+              safeSetStorage('hanzi_studio_pre_overwrite_backup_v1', JSON.stringify({
+                savedAt: new Date().toISOString(),
+                vocab: state.vocab,
+                grammar: state.grammar,
+                topics: state.topics,
+                dailyStats: typeof getDailyStats === 'function' ? getDailyStats() : null
+              }));
               state.vocab = parsed.vocab.filter(v => v && v.hanzi).map(normalizeVocabItem);
               state.grammar = parsed.grammar
                 .filter(g => g && (g.name || g.title || g.formula || g.pattern))
@@ -735,7 +802,7 @@
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
     }
 
@@ -999,11 +1066,23 @@
               );
 
               if (existingIdx !== -1) {
+                const ex = state.vocab[existingIdx];
                 state.vocab[existingIdx] = {
-                  ...state.vocab[existingIdx],
-                  ...normalizedVocab,
-                  id: state.vocab[existingIdx].id,
-                  learned: item.learned !== undefined ? Boolean(item.learned) : Boolean(state.vocab[existingIdx].learned)
+                  ...ex,
+                  pinyin: normalizedVocab.pinyin || ex.pinyin,
+                  meaning: normalizedVocab.meaning || ex.meaning,
+                  note: normalizedVocab.note || ex.note,
+                  pos: normalizedVocab.pos || ex.pos,
+                  slot: normalizedVocab.slot || ex.slot,
+                  topic: normalizedVocab.topic || ex.topic,
+                  hsk: normalizedVocab.hsk || ex.hsk,
+                  lesson: normalizedVocab.lesson || ex.lesson,
+                  id: ex.id,
+                  learned: Boolean(ex.learned) || Boolean(normalizedVocab.learned),
+                  srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(normalizedVocab.srsLevel) || 0),
+                  correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(normalizedVocab.correctStreak) || 0),
+                  nextReview: Math.max(Number(ex.nextReview) || 0, Number(normalizedVocab.nextReview) || 0),
+                  wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(normalizedVocab.wrongCount) || 0)
                 };
                 vocabUpdated++;
               } else {
@@ -1033,11 +1112,16 @@
               );
 
               if (existingIdx !== -1) {
+                const exG = state.grammar[existingIdx];
                 state.grammar[existingIdx] = {
-                  ...state.grammar[existingIdx],
+                  ...exG,
                   ...normalizedGrammar,
-                  id: state.grammar[existingIdx].id,
-                  learned: item.learned !== undefined ? Boolean(item.learned) : Boolean(state.grammar[existingIdx].learned)
+                  id: exG.id,
+                  note: normalizedGrammar.note || exG.note,
+                  learned: Boolean(exG.learned) || Boolean(normalizedGrammar.learned),
+                  srsLevel: Math.max(Number(exG.srsLevel) || 0, Number(normalizedGrammar.srsLevel) || 0),
+                  nextReviewAt: Math.max(Number(exG.nextReviewAt) || 0, Number(normalizedGrammar.nextReviewAt) || 0),
+                  sentences: normalizedGrammar.sentences.length > 0 ? normalizedGrammar.sentences : (exG.sentences || [])
                 };
                 grammarUpdated++;
               } else {
@@ -1068,6 +1152,28 @@
       reader.readAsText(file);
     }
 
+    function computeChineseLCSLength(aChars, bChars) {
+      const m = aChars.length;
+      const n = bChars.length;
+      if (m === 0 || n === 0) return 0;
+      let prev = new Array(n + 1).fill(0);
+      let curr = new Array(n + 1).fill(0);
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          if (aChars[i - 1] === bChars[j - 1]) {
+            curr[j] = prev[j - 1] + 1;
+          } else {
+            curr[j] = prev[j] > curr[j - 1] ? prev[j] : curr[j - 1];
+          }
+        }
+        const tmp = prev;
+        prev = curr;
+        curr = tmp;
+        curr.fill(0);
+      }
+      return prev[n];
+    }
+
     function calcChineseMatchScore(spokenStr, targetStr) {
       const s = normalizeChinese(spokenStr);
       const t = normalizeChinese(targetStr);
@@ -1076,16 +1182,8 @@
       if (s === t) return 100;
       const tChars = Array.from(t);
       const sChars = Array.from(s);
-      let matched = 0;
-      const used = new Array(sChars.length).fill(false);
-      for (const ch of tChars) {
-        const idx = sChars.findIndex((c, i) => !used[i] && c === ch);
-        if (idx !== -1) {
-          used[idx] = true;
-          matched++;
-        }
-      }
-      return Math.round((matched / Math.max(tChars.length, sChars.length)) * 100);
+      const lcsLen = computeChineseLCSLength(sChars, tChars);
+      return Math.round((lcsLen / Math.max(tChars.length, sChars.length)) * 100);
     }
 
     function startChineseSpeechRecognition({ targetHanzi, resultEl, buttonEl }) {
@@ -1370,8 +1468,8 @@
         if (added > 0) {
           saveTopics();
           saveVocab();
-          if (typeof renderTopicOptions === 'function') renderTopicOptions();
-          if (typeof renderLessonFilterOptions === 'function') renderLessonFilterOptions();
+          if (typeof renderTopicSelects === 'function') renderTopicSelects();
+          if (typeof renderLessonSelects === 'function') renderLessonSelects();
           if (typeof renderVocabList === 'function') renderVocabList();
         }
       } else if (pack.type === 'grammar') {
@@ -1398,7 +1496,7 @@
         if (added > 0) {
           saveGrammar();
           if (typeof renderGrammarList === 'function') renderGrammarList();
-          if (typeof populatePracticeSelect === 'function') populatePracticeSelect();
+          if (typeof renderPracticeSelector === 'function') renderPracticeSelector();
         }
       }
 

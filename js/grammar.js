@@ -30,7 +30,7 @@
       btn.innerHTML = allRevealed
         ? `<i data-lucide="eye-off" class="w-3.5 h-3.5 text-slate-500"></i><span>Ẩn tất cả công thức</span>`
         : `<i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i><span>Hiện tất cả công thức</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
     }
 
     function renderGrammarList() {
@@ -57,10 +57,10 @@
               <div class="flex items-start justify-between gap-2">
                 <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(g.name)}</h3>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button onclick="editGrammar('${g.id}')" title="Sửa" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
+                  <button type="button" data-grammar-action="edit" data-grammar-id="${escapeHtml(g.id)}" title="Sửa" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
                     <i data-lucide="pencil" class="w-4 h-4"></i>
                   </button>
-                  <button onclick="deleteGrammar('${g.id}')" title="Xóa" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                  <button type="button" data-grammar-action="delete" data-grammar-id="${escapeHtml(g.id)}" title="Xóa" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                   </button>
                 </div>
@@ -71,7 +71,7 @@
                 <span class="font-hanzi text-base font-semibold ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-xs'}">
                   ${isRevealed ? escapeHtml(g.formula) : '••••••••••••'}
                 </span>
-                <button onclick="toggleRevealGrammar('${g.id}')" class="text-xs font-medium text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 shrink-0">
+                <button type="button" data-grammar-action="reveal" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 shrink-0">
                   <i data-lucide="${isRevealed ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
                   <span>${isRevealed ? 'Ẩn' : 'Xem công thức'}</span>
                 </button>
@@ -83,11 +83,11 @@
             <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <button type="button" onclick="toggleGrammarLearnedById('${g.id}')" title="Đổi trạng thái đã học" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition cursor-pointer ${g.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+                  <button type="button" data-grammar-action="toggle-learned" data-grammar-id="${escapeHtml(g.id)}" title="Đổi trạng thái đã học" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition cursor-pointer ${g.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
                     ${g.learned ? 'Đã học' : 'Chưa học'}
                   </button>
                   ${sentences.length > 0 ? `
-                    <button type="button" onclick="toggleGrammarExamples('${g.id}')" class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition cursor-pointer">
+                    <button type="button" data-grammar-action="examples" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition cursor-pointer">
                       <span>${sentences.length} câu luyện dịch</span>
                       <i data-lucide="${isExamplesExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
                     </button>
@@ -95,7 +95,7 @@
                     <span class="text-xs text-slate-500 dark:text-slate-400">0 câu luyện dịch</span>
                   `}
                 </div>
-                <button onclick="practiceGrammarById('${g.id}')" class="px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                <button type="button" data-grammar-action="practice" data-grammar-id="${escapeHtml(g.id)}" class="px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
                   <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
                   <span>Ôn cấu trúc này</span>
                 </button>
@@ -123,7 +123,7 @@
       }).join('');
       updateGrammarProgressStats();
       updateGrammarToggleAllFormulasBtn(filtered);
-      lucide.createIcons({ root: container });
+      window.lucide?.createIcons({ root: container });
     }
 
     window.toggleGrammarExamples = function(id) {
@@ -187,7 +187,7 @@
           </button>
         </div>
       `).join('');
-      lucide.createIcons({ root: editor });
+      window.lucide?.createIcons({ root: editor });
     }
 
     function handleGrammarSubmit(e) {
@@ -253,7 +253,7 @@
       document.getElementById('grammar-form-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-amber-500"></i><span>Đang sửa cấu trúc ngữ pháp</span>`;
       document.getElementById('btn-grammar-submit').innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Cập nhật cấu trúc</span>`;
       document.getElementById('btn-grammar-cancel-edit').classList.remove('hidden');
-      lucide.createIcons({ root: document.getElementById('form-grammar') });
+      window.lucide?.createIcons({ root: document.getElementById('form-grammar') });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -265,7 +265,7 @@
       document.getElementById('grammar-form-title').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i><span>Thêm cấu trúc ngữ pháp tiếng Trung</span>`;
       document.getElementById('btn-grammar-submit').innerHTML = `<i data-lucide="save" class="w-4 h-4"></i><span>Lưu cấu trúc ngữ pháp</span>`;
       document.getElementById('btn-grammar-cancel-edit').classList.add('hidden');
-      lucide.createIcons({ root: document.getElementById('form-grammar') });
+      window.lucide?.createIcons({ root: document.getElementById('form-grammar') });
     }
 
     window.deleteGrammar = function(id) {
@@ -325,7 +325,7 @@
           btn.className = 'px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm font-medium transition flex items-center justify-center gap-1.5 shrink-0';
           btn.innerHTML = `<i data-lucide="circle" class="w-4 h-4"></i><span>Chưa học</span>`;
         }
-        lucide.createIcons({ root: btn });
+        window.lucide?.createIcons({ root: btn });
       }
       if (quickBtn && g) {
         quickBtn.classList.toggle('hidden', state.practice.isMixed);
@@ -336,7 +336,7 @@
           quickBtn.className = 'px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
           quickBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Đánh dấu cấu trúc này là Đã học</span>`;
         }
-        lucide.createIcons({ root: quickBtn });
+        window.lucide?.createIcons({ root: quickBtn });
       }
     }
 
@@ -726,7 +726,7 @@
         }
       });
 
-      lucide.createIcons({ root: document.getElementById('practice-sentences-list') });
+      window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
       if (!isMixed && g) {
         document.getElementById('practice-srs-rating-bar')?.classList.remove('hidden');
       }
@@ -747,7 +747,7 @@
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang chấm bài...</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
 
       try {
         const prompt = isMixed
@@ -831,7 +831,7 @@ Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        lucide.createIcons({ root: document.getElementById('practice-sentences-list') });
+        window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
       }
     }
 
@@ -846,7 +846,7 @@ Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
           fbEl.innerHTML = header + fbEl.innerHTML;
         }
       });
-      lucide.createIcons({ root: document.getElementById('practice-sentences-list') });
+      window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
     }
 
     function extractFormulaKeywords(formula) {
@@ -862,11 +862,10 @@ Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
       const normB = normalizeChinese(b);
       if (!normA || !normB) return 0;
       if (normA === normB) return 1;
-      const setB = new Set(Array.from(normB));
       const charsA = Array.from(normA);
-      let hits = 0;
-      charsA.forEach(ch => { if (setB.has(ch)) hits++; });
-      return hits / Math.max(charsA.length, setB.size);
+      const charsB = Array.from(normB);
+      const lcsLen = computeChineseLCSLength(charsA, charsB);
+      return lcsLen / Math.max(charsA.length, charsB.length);
     }
 
     function gradePracticeLocally(grammarItem, filledItems) {
@@ -906,7 +905,7 @@ Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
           `;
         }
       });
-      lucide.createIcons({ root: document.getElementById('practice-sentences-list') });
+      window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
     }
 
     // =========================================================================

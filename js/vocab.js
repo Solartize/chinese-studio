@@ -111,7 +111,7 @@
           </div>
         `;
       }).join('');
-      lucide.createIcons({ root: container });
+      window.lucide?.createIcons({ root: container });
     }
 
     function openTopicModal() {
@@ -176,7 +176,7 @@
       btn.innerHTML = allSelected
         ? `<i data-lucide="square" class="w-4 h-4 text-slate-500"></i><span>Bỏ chọn tất cả</span>`
         : `<i data-lucide="check-square" class="w-4 h-4 text-indigo-500"></i><span>Chọn tất cả</span>`;
-      lucide.createIcons({ root: btn });
+      window.lucide?.createIcons({ root: btn });
     }
 
     function updateBulkTopicBar() {
@@ -295,7 +295,7 @@
           <div class="bg-white dark:bg-slate-900 rounded-2xl border ${isChecked ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-300 dark:ring-indigo-700' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-start gap-2.5">
-                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleSelectVocab('${item.id}')" title="Chọn để gán chủ đề" class="mt-1.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+                <input type="checkbox" ${isChecked ? 'checked' : ''} data-vocab-select-id="${escapeHtml(item.id)}" title="Chọn để gán chủ đề" class="mt-1.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
                 <div>
                   <div class="flex items-center gap-2">
                     <div class="font-hanzi text-3xl font-bold text-slate-900 dark:text-white leading-tight">${escapeHtml(item.hanzi)}</div>
@@ -307,13 +307,13 @@
                 </div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
-                <button type="button" onclick="openVocabDetailModal('${item.id}')" title="Xem chi tiết & nét viết" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition">
+                <button type="button" data-vocab-action="detail" data-vocab-id="${escapeHtml(item.id)}" title="Xem chi tiết & nét viết" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition">
                   <i data-lucide="eye" class="w-4 h-4"></i>
                 </button>
-                <button onclick="editVocab('${item.id}')" title="Sửa" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
+                <button type="button" data-vocab-action="edit" data-vocab-id="${escapeHtml(item.id)}" title="Sửa" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
                   <i data-lucide="pencil" class="w-4 h-4"></i>
                 </button>
-                <button onclick="deleteVocab('${item.id}')" title="Xóa" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                <button type="button" data-vocab-action="delete" data-vocab-id="${escapeHtml(item.id)}" title="Xóa" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -321,7 +321,7 @@
             <div class="space-y-1.5">
               <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(item.meaning)}</div>
               <div class="flex items-center gap-1.5 flex-wrap">
-                <button type="button" onclick="toggleVocabLearnedById('${item.id}')" title="Đổi trạng thái đã học" class="text-[10px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer ${item.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+                <button type="button" data-vocab-action="toggle-learned" data-vocab-id="${escapeHtml(item.id)}" title="Đổi trạng thái đã học" class="text-[10px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer ${item.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
                   ${item.learned ? 'Đã học' : 'Chưa học'}
                 </button>
                 ${srsBadgeHtml}
@@ -342,7 +342,7 @@
       }).join('');
       updateBulkTopicBar();
       updateVocabProgressStats();
-      lucide.createIcons({ root: container });
+      window.lucide?.createIcons({ root: container });
     }
 
     function ensureTopicExists(topicName) {
@@ -448,7 +448,7 @@
       document.getElementById('vocab-form-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-amber-500"></i><span>Đang sửa Hán tự</span>`;
       document.getElementById('btn-vocab-submit').innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Cập nhật</span>`;
       document.getElementById('btn-vocab-cancel-edit').classList.remove('hidden');
-      lucide.createIcons({ root: document.getElementById('form-vocab') });
+      window.lucide?.createIcons({ root: document.getElementById('form-vocab') });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -458,7 +458,7 @@
       document.getElementById('vocab-form-title').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i><span>Thêm Hán tự khó nhớ</span>`;
       document.getElementById('btn-vocab-submit').innerHTML = `<i data-lucide="save" class="w-4 h-4"></i><span>Lưu vào kho từ</span>`;
       document.getElementById('btn-vocab-cancel-edit').classList.add('hidden');
-      lucide.createIcons({ root: document.getElementById('form-vocab') });
+      window.lucide?.createIcons({ root: document.getElementById('form-vocab') });
     }
 
     function parseBulkImportLines(rawText) {
@@ -736,7 +736,7 @@
       }
 
       document.getElementById('vocab-detail-modal').classList.remove('hidden');
-      lucide.createIcons({ root: document.getElementById('vocab-detail-modal') });
+      window.lucide?.createIcons({ root: document.getElementById('vocab-detail-modal') });
     };
 
     function closeVocabDetailModal() {

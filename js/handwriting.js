@@ -357,7 +357,7 @@ function renderHwSummary() {
     retryWriteBtn.classList.add('hidden');
     retryQuizBtn.classList.add('hidden');
   }
-  lucide.createIcons({ root: document.getElementById('hw-mode-area') });
+  window.lucide?.createIcons({ root: document.getElementById('hw-mode-area') });
 }
 
 function speakCurrentHw() {
@@ -528,7 +528,7 @@ function renderHwCard() {
 
   updateHwPinyinDisplay();
   updateHwLearnedBtn();
-  lucide.createIcons({ root: document.getElementById('hw-mode-area') });
+  window.lucide?.createIcons({ root: document.getElementById('hw-mode-area') });
 }
 
 let hwWriters = [];
@@ -610,7 +610,7 @@ function revealHwAnswer() {
   document.getElementById('btn-hw-reveal').classList.add('hidden');
   setHwGradeButtonsVisible(true);
   updateHwPinyinDisplay();
-  lucide.createIcons({ root: document.getElementById('hw-mode-area') });
+  window.lucide?.createIcons({ root: document.getElementById('hw-mode-area') });
   if (state.autoSpeak && item?.hanzi) {
     speakChinese(item.hanzi);
   }
