@@ -373,8 +373,10 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang tạo 5 câu mới...</span>`;
       window.lucide?.createIcons({ root: btn });
 
+      const reqGrammarId = g.id;
       try {
         const aiSentences = await generateSentencesWithOpenRouter(g, key);
+        if (state.practice.isMixed || state.practice.currentGrammarId !== reqGrammarId) return;
         state.practice.activeSentences = aiSentences;
         state.practice.hasUnsavedAI = true;
         updatePracticeSaveAIButton();
