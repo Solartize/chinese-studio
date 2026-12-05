@@ -63,6 +63,20 @@
         parts.push(`Bài ${state.quizLessonFilter}`);
       }
       el.textContent = parts.join(' - ');
+
+      const activeFilterCount = [
+        state.quizPosFilter,
+        state.quizTopicFilter,
+        state.quizHskFilter,
+        state.quizLessonFilter,
+        state.vocabFilter
+      ].filter(val => val && val !== 'all').length;
+      const filterBadgeEl = document.getElementById('quiz-filters-badge');
+      if (filterBadgeEl) {
+        filterBadgeEl.textContent = String(activeFilterCount);
+        filterBadgeEl.classList.toggle('hidden', activeFilterCount === 0);
+      }
+
       updateWrongQuizButtonUI();
       updateSrsDueButtonUI();
     }

@@ -471,6 +471,42 @@
       });
 
       // Tab 2: Quiz
+      const setupQuizCollapsible = (btnId, panelId, chevronId) => {
+        const btn = document.getElementById(btnId);
+        const panel = document.getElementById(panelId);
+        const chevron = document.getElementById(chevronId);
+        if (!btn || !panel) return;
+        const activeClasses = ['border-blue-300', 'dark:border-blue-700', 'text-blue-700', 'dark:text-blue-300', 'bg-blue-50/60', 'dark:bg-blue-900/20'];
+        btn.addEventListener('click', () => {
+          const isHidden = panel.classList.toggle('hidden');
+          const expanded = !isHidden;
+          btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+          chevron?.classList.toggle('rotate-180', expanded);
+          activeClasses.forEach(cls => btn.classList.toggle(cls, expanded));
+        });
+      };
+      setupQuizCollapsible('btn-toggle-quiz-filters', 'quiz-filters-panel', 'icon-quiz-filters-chevron');
+      setupQuizCollapsible('btn-toggle-quiz-settings', 'quiz-settings-panel', 'icon-quiz-settings-chevron');
+
+      const shortcutsWrapper = document.getElementById('quiz-shortcuts-wrapper');
+      const shortcutsBtn = document.getElementById('btn-quiz-shortcuts');
+      const shortcutsPopover = document.getElementById('quiz-shortcuts-popover');
+      const closeQuizShortcuts = () => {
+        if (shortcutsPopover) shortcutsPopover.classList.remove('!block');
+        if (shortcutsBtn) shortcutsBtn.setAttribute('aria-expanded', 'false');
+      };
+      shortcutsBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!shortcutsPopover) return;
+        const isOpen = shortcutsPopover.classList.toggle('!block');
+        shortcutsBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (shortcutsWrapper && !shortcutsWrapper.contains(e.target)) {
+          closeQuizShortcuts();
+        }
+      });
+
       document.getElementById('quiz-filter-pos').addEventListener('change', (e) => {
         state.quizPosFilter = e.target.value;
         updateQuizDeckInfoUI();
@@ -585,6 +621,7 @@
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           document.getElementById('data-menu-dropdown')?.classList.add('hidden');
+          closeQuizShortcuts();
           const modals = [
             { id: 'confirm-modal', close: () => document.getElementById('confirm-cancel')?.click() },
             { id: 'vocab-detail-modal', close: closeVocabDetailModal },
