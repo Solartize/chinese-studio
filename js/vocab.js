@@ -193,7 +193,7 @@
       document.querySelectorAll('.vocab-list-filter-btn').forEach(btn => {
         const active = btn.dataset.vocabListFilter === state.vocabListFilter;
         btn.className = active
-          ? 'vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs transition'
+          ? 'vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
           : 'vocab-list-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
     }

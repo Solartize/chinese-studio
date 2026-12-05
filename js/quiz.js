@@ -3,7 +3,7 @@
       document.querySelectorAll('.pinyin-mode-btn').forEach(btn => {
         const active = btn.dataset.pinyinMode === state.pinyinQuizMode;
         btn.className = active
-          ? 'pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs transition'
+          ? 'pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
           : 'pinyin-mode-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
       if (state.quiz.active) {
@@ -23,7 +23,7 @@
       document.querySelectorAll('.vocab-filter-btn').forEach(btn => {
         const active = btn.dataset.vocabFilter === state.vocabFilter;
         btn.className = active
-          ? 'vocab-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs transition'
+          ? 'vocab-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
           : 'vocab-filter-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
     }
@@ -158,7 +158,7 @@
       document.querySelectorAll('.quiz-format-btn').forEach(btn => {
         const active = btn.dataset.quizFormat === state.quizFormat;
         btn.className = active
-          ? 'quiz-format-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs transition'
+          ? 'quiz-format-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
           : 'quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
     }
@@ -167,7 +167,7 @@
       document.querySelectorAll('.quiz-dir-btn').forEach(btn => {
         const active = btn.dataset.quizDir === state.quizDirection;
         btn.className = active
-          ? 'quiz-dir-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-xs transition'
+          ? 'quiz-dir-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
           : 'quiz-dir-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
     }
@@ -782,7 +782,7 @@
         const val = Number(btn.dataset.quizTimer) || 0;
         const active = val === state.timeLimitSeconds;
         btn.className = active
-          ? 'quiz-timer-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-300 shadow-xs transition'
+          ? 'quiz-timer-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-300 shadow-sm transition'
           : 'quiz-timer-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
       });
     }

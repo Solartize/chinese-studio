@@ -369,7 +369,7 @@ function updateHwSubModeUI() {
   document.querySelectorAll('.hw-submode-btn').forEach(btn => {
     const active = btn.dataset.hwSubmode === state.hwSubMode;
     btn.className = active
-      ? 'hw-submode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs transition'
+      ? 'hw-submode-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition'
       : 'hw-submode-btn px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
   });
 }

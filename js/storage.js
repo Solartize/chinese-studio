@@ -1415,7 +1415,7 @@
             </div>
             <button type="button" data-import-pack="${pack.id}" ${newCount === 0 ? 'disabled' : ''}
               class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shrink-0 ${newCount > 0
-                ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+                ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-sm'
                 : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'}">
               ${newCount > 0 ? `Nạp +${newCount} mục` : 'Đã nạp đủ'}
             </button>
