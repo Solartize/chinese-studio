@@ -766,7 +766,12 @@
                     ...exG,
                     ...normG,
                     id: exG.id,
+                    note: normG.note || exG.note,
                     learned: Boolean(exG.learned) || Boolean(normG.learned),
+                    srsLevel: Math.max(Number(exG.srsLevel) || 0, Number(normG.srsLevel) || 0),
+                    nextReviewAt: Math.max(Number(exG.nextReviewAt) || 0, Number(normG.nextReviewAt) || 0),
+                    intervalDays: Math.max(Number(exG.intervalDays) || 0, Number(normG.intervalDays) || 0),
+                    lastReviewedAt: Math.max(Number(exG.lastReviewedAt) || 0, Number(normG.lastReviewedAt) || 0),
                     sentences: normG.sentences.length > 0 ? normG.sentences : (exG.sentences || [])
                   };
                 } else {
@@ -938,7 +943,7 @@
           lastActiveDate: incoming.lastActiveDate || '',
           history: incHistory
         };
-        localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
+        safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
       } else {
         let cur = { date: today, count: 0, goal: 20, streak: 0, lastActiveDate: '', history: {} };
         try {
@@ -973,7 +978,7 @@
           lastActiveDate: nextLastActive,
           history: mergedHistory
         };
-        localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
+        safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(nextStats));
       }
       if (typeof updateDailyStatsUI === 'function') updateDailyStatsUI();
     }
@@ -995,8 +1000,8 @@
       a.download = `hanzi-grammar-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
-      localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
+      safeSetStorage(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
+      safeSetStorage(STORAGE_KEY_UNBACKED_COUNT, '0');
       updateBackupReminderUI();
       showToast('Đã xuất tệp sao lưu JSON!', 'success');
     }

@@ -620,9 +620,14 @@
 
     async function replayDetailStrokeOrder() {
       for (const writer of detailWriters) {
-        if (!writer || typeof writer.animateCharacter !== 'function') continue;
+        if (!writer || writer.__loadFailed || typeof writer.animateCharacter !== 'function') continue;
         await new Promise(resolve => {
-          writer.animateCharacter({ onComplete: resolve });
+          try {
+            const p = writer.animateCharacter({ onComplete: resolve });
+            if (p && typeof p.catch === 'function') p.catch(() => resolve());
+          } catch (_) {
+            resolve();
+          }
         });
       }
     }
@@ -716,6 +721,7 @@
             radicalColor: '#4f46e5',
             onLoadCharDataError: () => {
               failedChars++;
+              if (detailWriters[i]) detailWriters[i].__loadFailed = true;
               el.innerHTML = `<span class="font-hanzi font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.62)}px">${escapeHtml(ch)}</span>`;
               const errEl = document.getElementById('detail-writer-error');
               if (errEl) {

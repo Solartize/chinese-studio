@@ -23,6 +23,7 @@
       } else if (tabName === 'quiz') {
         updateQuizDeckInfoUI();
         if (state.vocab.length === 0) {
+          state.quiz.active = false;
           document.getElementById('quiz-empty').classList.remove('hidden');
           document.getElementById('quiz-stage').classList.add('hidden');
           document.getElementById('quiz-summary').classList.add('hidden');
@@ -30,6 +31,10 @@
           document.getElementById('hw-mode-area')?.classList.add('hidden');
         } else {
           document.getElementById('quiz-empty').classList.add('hidden');
+          if (state.quiz.active && !state.quiz.answered) {
+            const curQ = state.quiz.questions[state.quiz.currentIndex];
+            if (curQ && typeof startQuizCountdown === 'function') startQuizCountdown(curQ);
+          }
         }
       } else if (tabName === 'practice') {
         renderPracticeSelector();
@@ -122,7 +127,7 @@
         updateGistSyncStatusUI();
         showToast('Đã xóa cấu hình đồng bộ GitHub Gist.', 'info');
       });
-      document.getElementById('btn-gist-push')?.addEventListener('click', pushDataToGist);
+      document.getElementById('btn-gist-push')?.addEventListener('click', () => pushDataToGist(false));
       document.getElementById('btn-gist-pull')?.addEventListener('click', pullDataFromGist);
       document.getElementById('btn-api-key').addEventListener('click', openApiKeyModal);
       document.getElementById('btn-api-key-close').addEventListener('click', closeApiKeyModal);

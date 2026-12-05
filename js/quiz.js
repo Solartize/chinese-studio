@@ -218,13 +218,13 @@
         if (stats.lastActiveDate !== yesterday && stats.lastActiveDate !== today) {
           stats.streak = 0;
         }
-        localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats));
+        safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats));
       }
       return stats;
     }
 
     function saveDailyStats(stats) {
-      localStorage.setItem(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats));
+      safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats));
       updateDailyStatsUI();
     }
 
@@ -604,13 +604,6 @@
       const noteEl = document.getElementById('quiz-note');
       if (!q) return;
 
-      // Chiều Việt -> Hán, Nghe -> Hán/Việt, hoặc Hán -> Pinyin: tuyệt đối không lộ Pinyin trước khi trả lời
-      if ((state.quizDirection === 'vi-zh' || state.quizDirection === 'audio-zh' || state.quizDirection === 'zh-pinyin') && !state.quiz.answered) {
-        pinyinEl.innerHTML = '';
-        noteEl.textContent = '';
-        return;
-      }
-
       const showPinyin = state.pinyinQuizMode === 'always' || (state.pinyinQuizMode === 'after' && state.quiz.answered);
       if (state.quizFormat === 'cloze') {
         const cloze = state.quiz.currentCloze;
@@ -622,6 +615,14 @@
         }
         return;
       }
+
+      // Chiều Việt -> Hán, Nghe -> Hán/Việt, hoặc Hán -> Pinyin: tuyệt đối không lộ Pinyin trước khi trả lời
+      if ((state.quizDirection === 'vi-zh' || state.quizDirection === 'audio-zh' || state.quizDirection === 'zh-pinyin') && !state.quiz.answered) {
+        pinyinEl.innerHTML = '';
+        noteEl.textContent = '';
+        return;
+      }
+
       pinyinEl.innerHTML = showPinyin && q.pinyin ? renderColoredPinyin(q.pinyin) : '';
       noteEl.textContent = state.quiz.answered && q.note ? `Ghi chú: ${q.note}` : '';
     }

@@ -39,6 +39,7 @@ function drawMiZiGe(ctx, size) {
   ctx.restore();
 }
 
+let hwInitialTotal = 0;
 let hwCanvasCount = 1;
 let hwCanvasLogicalSize = 240;
 let hwStrokesList = [[]];
@@ -298,6 +299,7 @@ function startHandwritingMode(customList = null, preserveOrder = false, mode = n
     finalQueue = finalQueue.slice(0, Math.min(10, finalQueue.length));
   }
   hwQueue = finalQueue;
+  hwInitialTotal = finalQueue.length;
   hwIndex = 0;
   hwMissed = [];
   hwRevealed = false;
@@ -319,9 +321,9 @@ function renderHwSummary() {
   document.getElementById('hw-active-view').classList.add('hidden');
   document.getElementById('hw-summary-view').classList.remove('hidden');
 
-  const total = hwQueue.length;
+  const total = hwInitialTotal > 0 ? hwInitialTotal : hwQueue.length;
   const missedCount = hwMissed.length;
-  const rememberedCount = total - missedCount;
+  const rememberedCount = Math.max(0, total - missedCount);
 
   document.getElementById('hw-summary-score').textContent = `Đã nhớ ${rememberedCount} / ${total} từ`;
   const hwTimeEl = document.getElementById('hw-summary-time');
@@ -535,9 +537,14 @@ let hwWriters = [];
 
 async function replayHwStrokeOrder() {
   for (const writer of hwWriters) {
-    if (!writer || typeof writer.animateCharacter !== 'function') continue;
+    if (!writer || writer.__loadFailed || typeof writer.animateCharacter !== 'function') continue;
     await new Promise(resolve => {
-      writer.animateCharacter({ onComplete: resolve });
+      try {
+        const p = writer.animateCharacter({ onComplete: resolve });
+        if (p && typeof p.catch === 'function') p.catch(() => resolve());
+      } catch (_) {
+        resolve();
+      }
     });
   }
 }
@@ -585,6 +592,7 @@ function revealHwAnswer() {
         radicalColor: '#4f46e5',
         onLoadCharDataError: () => {
           failedChars++;
+          if (hwWriters[i]) hwWriters[i].__loadFailed = true;
           targetEl.innerHTML = `<span class="font-hanzi font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.65)}px">${escapeHtml(ch)}</span>`;
           const errEl = document.getElementById('hw-writer-error');
           if (errEl) {
