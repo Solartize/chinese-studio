@@ -1,10 +1,12 @@
-const CACHE_NAME = 'hanzi-studio-v4';
+const CACHE_NAME = 'hanzi-studio-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './manifest.json',
   './icon.svg',
+  './data/vocab.json',
+  './data/grammar.json',
   './js/storage.js',
   './js/ai.js',
   './js/vocab.js',
@@ -24,8 +26,14 @@ const CDN_HOSTS = new Set([
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {

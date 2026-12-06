@@ -1,6 +1,21 @@
 ﻿// ==================== MODULE: GRAMMAR BANK & PRACTICE ====================
+    async function fetchStarterGrammarData() {
+      try {
+        const res = await fetch('./data/grammar.json');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch (err) {
+        console.warn('Không thể tải data/grammar.json:', err);
+        return [];
+      }
+    }
+
     if (!state.selectedGrammarIds) {
       state.selectedGrammarIds = new Set();
+    }
+    if (!state.expandedGrammarAICheckIds) {
+      state.expandedGrammarAICheckIds = new Set();
     }
 
     function updateGrammarSelectAllButtonUI(filtered = null) {
@@ -172,6 +187,7 @@
         const isChecked = state.selectedGrammarIds.has(g.id);
         const sentences = Array.isArray(g.sentences) ? g.sentences : [];
         const isExamplesExpanded = sentences.length > 0 && state.expandedGrammarExampleIds.has(g.id);
+        const isAICheckExpanded = state.expandedGrammarAICheckIds.has(g.id);
         return `
           <div data-grammar-card class="bg-white dark:bg-slate-900 rounded-2xl border ${isChecked ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-300 dark:ring-indigo-700' : 'border-slate-200 dark:border-slate-800'} p-5 shadow-sm flex flex-col justify-between gap-4 transition">
             <div class="space-y-2.5">
@@ -192,10 +208,10 @@
 
               <!-- Formula Reveal Box -->
               <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                <span class="font-hanzi text-base font-semibold ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-sm'}">
+                <span class="font-hanzi text-base font-semibold truncate min-w-0 ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-sm'}">
                   ${isRevealed ? escapeHtml(g.formula) : '••••••••••••'}
                 </span>
-                <button type="button" data-grammar-action="reveal" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 shrink-0">
+                <button type="button" data-grammar-action="reveal" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 shrink-0 whitespace-nowrap py-1">
                   <i data-lucide="${isRevealed ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
                   <span>${isRevealed ? 'Ẩn' : 'Xem công thức'}</span>
                 </button>
@@ -205,25 +221,46 @@
             </div>
 
             <div class="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <button type="button" data-grammar-action="toggle-learned" data-grammar-id="${escapeHtml(g.id)}" title="Đổi trạng thái đã học" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition cursor-pointer ${g.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+                  <button type="button" data-grammar-action="toggle-learned" data-grammar-id="${escapeHtml(g.id)}" title="Đổi trạng thái đã học" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition cursor-pointer whitespace-nowrap ${g.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'}">
                     ${g.learned ? 'Đã học' : 'Chưa học'}
                   </button>
                   ${sentences.length > 0 ? `
-                    <button type="button" data-grammar-action="examples" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition cursor-pointer">
+                    <button type="button" data-grammar-action="examples" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 transition cursor-pointer whitespace-nowrap">
                       <span>${sentences.length} câu luyện dịch</span>
                       <i data-lucide="${isExamplesExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
                     </button>
                   ` : `
-                    <span class="text-xs text-slate-500 dark:text-slate-400">0 câu luyện dịch</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">0 câu luyện dịch</span>
                   `}
                 </div>
-                <button type="button" data-grammar-action="practice" data-grammar-id="${escapeHtml(g.id)}" class="px-3.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
-                  <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
-                  <span>Ôn cấu trúc này</span>
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                  <button type="button" data-grammar-action="toggle-ai-check" data-grammar-id="${escapeHtml(g.id)}" class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200/80 dark:border-violet-800/70 text-xs font-semibold transition flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Đặt câu AI</span>
+                  </button>
+                  <button type="button" data-grammar-action="practice" data-grammar-id="${escapeHtml(g.id)}" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                    <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                    <span>Ôn cấu trúc</span>
+                  </button>
+                </div>
               </div>
+              ${isAICheckExpanded ? `
+                <div class="p-3 rounded-xl bg-violet-50/60 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-800/60 space-y-2 animate-fade-in">
+                  <label for="grammar-ai-input-${escapeHtml(g.id)}" class="block text-xs font-semibold text-violet-800 dark:text-violet-300">
+                    Tự đặt 1 câu tiếng Trung áp dụng cấu trúc <span class="font-hanzi">${escapeHtml(g.formula)}</span>:
+                  </label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="grammar-ai-input-${escapeHtml(g.id)}" type="text" placeholder="Nhập câu tiếng Trung của bạn..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-hanzi text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+                    <button type="button" id="btn-grammar-ai-check-${escapeHtml(g.id)}" data-grammar-action="ai-check-sentence" data-grammar-id="${escapeHtml(g.id)}" class="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                      <span>AI Chấm câu</span>
+                    </button>
+                  </div>
+                  <div id="grammar-ai-feedback-${escapeHtml(g.id)}" class="hidden"></div>
+                </div>
+              ` : ''}
               ${isExamplesExpanded ? `
                 <div class="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 animate-fade-in">
                   ${sentences.map((s, idx) => `
@@ -260,6 +297,18 @@
         state.expandedGrammarExampleIds.add(id);
       }
       renderGrammarList();
+    };
+
+    window.toggleGrammarAICheck = function(id) {
+      if (state.expandedGrammarAICheckIds.has(id)) {
+        state.expandedGrammarAICheckIds.delete(id);
+      } else {
+        state.expandedGrammarAICheckIds.add(id);
+      }
+      renderGrammarList();
+      if (state.expandedGrammarAICheckIds.has(id)) {
+        document.getElementById(`grammar-ai-input-${id}`)?.focus();
+      }
     };
 
     window.toggleGrammarLearnedById = function(id) {

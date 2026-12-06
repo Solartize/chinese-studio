@@ -1,0 +1,28 @@
+[
+  {
+    "id": "g1",
+    "name": "Tuy... nhưng...",
+    "formula": "虽然...但是...",
+    "note": "Dùng để biểu thị quan hệ chuyển ngoặt giữa hai vế câu.",
+    "sentences": [
+      { "vi": "Tuy tiếng Trung hơi khó, nhưng tôi rất thích học.", "zh": "虽然中文有点儿难，但是我很喜欢学。" },
+      { "vi": "Tuy hôm nay trời mưa, nhưng anh ấy vẫn đi làm.", "zh": "虽然今天下雨了，但是他还是去上班。" },
+      { "vi": "Tuy cái áo này hơi đắt, nhưng chất lượng rất tốt.", "zh": "虽然这件衣服有点儿贵，但是质量很好。" },
+      { "vi": "Tuy tôi rất bận, nhưng mỗi ngày đều ôn Hán tự.", "zh": "虽然我很忙，但是我每天都复习汉字。" },
+      { "vi": "Tuy nhà hàng đó nhỏ, nhưng đồ ăn rất ngon.", "zh": "虽然那家饭馆很小，但是菜很好吃。" }
+    ]
+  },
+  {
+    "id": "g2",
+    "name": "Càng... càng...",
+    "formula": "越 A 越 B",
+    "note": "Biểu thị mức độ của B thay đổi theo mức độ của A (A và B thường là động từ hoặc tính từ).",
+    "sentences": [
+      { "vi": "Trời càng mưa càng to.", "zh": "雨越下越大。" },
+      { "vi": "Cô ấy càng nói càng vui.", "zh": "她越说越高兴。" },
+      { "vi": "Hán tự càng viết càng đẹp.", "zh": "汉字越写越好看。" },
+      { "vi": "Tôi càng học tiếng Trung càng thấy thú vị.", "zh": "我越学中文越觉得有意思。" },
+      { "vi": "Gần đây thời tiết càng ngày càng lạnh.", "zh": "最近天气越来越冷了。" }
+    ]
+  }
+]

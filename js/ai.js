@@ -408,6 +408,124 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       showToast('Đã lưu bộ câu luyện dịch mới vào Kho Ngữ Pháp!', 'success');
     }
 
+    async function analyzeGrammarSentenceWithAI(grammarCtx, sentence, apiKey) {
+      const systemPrompt = 'Bạn là giáo viên tiếng Trung bản ngữ chuyên luyện HSK 3+ cho học viên Việt Nam. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON.';
+      const userPrompt = `Phân tích câu tiếng Trung tự đặt của học viên áp dụng cấu trúc ngữ pháp ${grammarCtx}:
+Câu của học viên: "${sentence}"
+
+Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý sau trong 1 JSON object:
+{
+  "structureCorrect": true hoặc false,
+  "structureFeedback": "(a) Đánh giá ngắn gọn: câu đã áp dụng đúng cấu trúc ngữ pháp mục tiêu chưa, có sai trật tự từ hay ngữ pháp không",
+  "hasWordByWordError": true hoặc false,
+  "wordByWordFeedback": "(b) Phân tích ngắn gọn: câu có bị lỗi dịch word-by-word từ tiếng Việt sang tiếng Trung không (nêu rõ cụm nào bị Việt hóa nếu có)",
+  "naturalSuggestions": [
+    { "zh": "Cách diễn đạt tự nhiên như người bản xứ 1", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt ngắn gọn" },
+    { "zh": "Cách diễn đạt tự nhiên như người bản xứ 2", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt ngắn gọn" }
+  ]
+}`;
+      return await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey, 18000);
+    }
+
+    function renderGrammarAIAnalysisHtml(res) {
+      const ok = Boolean(res?.structureCorrect);
+      const hasWbw = Boolean(res?.hasWordByWordError);
+      const suggestions = Array.isArray(res?.naturalSuggestions)
+        ? res.naturalSuggestions.filter(s => s && (typeof s === 'string' ? s.trim() : String(s.zh || '').trim())).slice(0, 2)
+        : (res?.naturalSuggestion ? [{ zh: String(res.naturalSuggestion), pinyin: '', vi: '' }] : []);
+
+      return `
+        <div class="space-y-2.5 text-xs sm:text-sm">
+          <div class="flex items-start gap-2">
+            <span class="px-1.5 py-0.5 rounded-md font-bold text-[11px] shrink-0 ${ok ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'}">a</span>
+            <div>
+              <span class="font-semibold">${ok ? 'Đúng cấu trúc ngữ pháp:' : 'Cần chỉnh cấu trúc ngữ pháp:'}</span>
+              <span>${escapeHtml(res?.structureFeedback || res?.comment || '')}</span>
+            </div>
+          </div>
+          <div class="flex items-start gap-2">
+            <span class="px-1.5 py-0.5 rounded-md font-bold text-[11px] shrink-0 ${hasWbw ? 'bg-rose-600 text-white' : 'bg-sky-600 text-white'}">b</span>
+            <div>
+              <span class="font-semibold">${hasWbw ? 'Có dấu hiệu dịch word-by-word:' : 'Cách dùng từ tự nhiên:'}</span>
+              <span>${escapeHtml(res?.wordByWordFeedback || (hasWbw ? 'Một số cụm từ hơi bị ảnh hưởng cách nói tiếng Việt.' : 'Không bị lỗi dịch từng từ từ tiếng Việt.'))}</span>
+            </div>
+          </div>
+          ${suggestions.length > 0 ? `
+            <div class="pt-2 border-t border-black/10 dark:border-white/10 space-y-2">
+              <div class="flex items-center gap-2 font-semibold">
+                <span class="px-1.5 py-0.5 rounded-md font-bold text-[11px] bg-indigo-600 text-white shrink-0">c</span>
+                <span>Gợi ý diễn đạt tự nhiên như người bản xứ:</span>
+              </div>
+              <div class="space-y-1.5 pl-6">
+                ${suggestions.map(s => {
+                  const zh = typeof s === 'string' ? s : String(s.zh || '').trim();
+                  const py = typeof s === 'string' ? '' : String(s.pinyin || '').trim();
+                  const vi = typeof s === 'string' ? '' : String(s.vi || '').trim();
+                  return `
+                    <div class="p-2 rounded-xl bg-white/70 dark:bg-slate-800/70 border border-black/5 dark:border-white/10 flex items-start justify-between gap-2">
+                      <div class="space-y-0.5 min-w-0">
+                        <div class="font-hanzi text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(zh)}</div>
+                        ${py ? `<div class="text-[11px] font-medium">${renderColoredPinyin(py)}</div>` : ''}
+                        ${vi ? `<div class="text-[11px] text-slate-600 dark:text-slate-300">${escapeHtml(vi)}</div>` : ''}
+                      </div>
+                      <button type="button" data-speak-text="${escapeHtml(zh)}" title="Nghe câu gợi ý" class="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition shrink-0">
+                        <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    window.checkGrammarCardSentenceWithAI = async function(grammarId) {
+      const g = state.grammar.find(item => item.id === grammarId);
+      if (!g) return;
+      const inp = document.getElementById(`grammar-ai-input-${grammarId}`);
+      const fb = document.getElementById(`grammar-ai-feedback-${grammarId}`);
+      const btn = document.getElementById(`btn-grammar-ai-check-${grammarId}`);
+      if (!inp || !fb || !btn) return;
+
+      const sentence = (inp.value || '').trim();
+      if (!sentence) {
+        showToast('Vui lòng nhập 1 câu tiếng Trung áp dụng cấu trúc này trước khi chấm.', 'info');
+        inp.focus();
+        return;
+      }
+
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Đang chấm...</span>`;
+      window.lucide?.createIcons({ root: btn });
+
+      try {
+        const grammarCtx = `"${g.name}" (${g.formula})${g.note ? ` — Ghi chú: ${g.note}` : ''}`;
+        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence, key);
+        const ok = Boolean(res?.structureCorrect && !res?.hasWordByWordError);
+        fb.classList.remove('hidden');
+        fb.className = ok
+          ? 'mt-2.5 rounded-xl p-3.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 animate-fade-in'
+          : 'mt-2.5 rounded-xl p-3.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 animate-fade-in';
+        fb.innerHTML = renderGrammarAIAnalysisHtml(res);
+        window.lucide?.createIcons({ root: fb });
+      } catch (err) {
+        showToast(`Lỗi AI chấm câu: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        window.lucide?.createIcons({ root: btn });
+      }
+    };
+
     async function handlePracticeAICustomSentence() {
       const inp = document.getElementById('practice-custom-sentence-input');
       const fb = document.getElementById('practice-custom-sentence-feedback');
@@ -436,38 +554,13 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       window.lucide?.createIcons({ root: btn });
 
       try {
-        const systemPrompt = 'Bạn là giáo viên tiếng Trung bản ngữ. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
-        const userPrompt = `Kiểm tra câu tiếng Trung tự đặt sau đây của học viên cho cấu trúc ${grammarCtx}:
-Câu của học viên: "${sentence}"
-
-Trả về JSON object với đúng cấu trúc:
-{
-  "isCorrect": true hoặc false,
-  "usedTargetGrammar": true hoặc false,
-  "comment": "nhận xét chi tiết bằng tiếng Việt: câu có dùng đúng cấu trúc mục tiêu không, có lỗi ngữ pháp/từ vựng nào không",
-  "naturalSuggestion": "1 câu gợi ý diễn đạt tự nhiên hơn bằng tiếng Trung (kèm nghĩa tiếng Việt ngắn gọn nếu cần)"
-}`;
-
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
-        const ok = Boolean(res?.isCorrect && res?.usedTargetGrammar !== false);
+        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence, key);
+        const ok = Boolean(res?.structureCorrect && !res?.hasWordByWordError);
         fb.classList.remove('hidden');
         fb.className = ok
-          ? 'rounded-xl p-3.5 text-xs sm:text-sm space-y-1.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-          : 'rounded-xl p-3.5 text-xs sm:text-sm space-y-1.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200';
-        fb.innerHTML = `
-          <div class="font-semibold flex items-center gap-1.5">
-            <span>${ok ? 'Tuyệt vời! Câu tự đặt dùng đúng cấu trúc.' : 'Cần điều chỉnh thêm:'}</span>
-          </div>
-          ${res?.comment ? `<div>${escapeHtml(res.comment)}</div>` : ''}
-          ${res?.naturalSuggestion ? `
-            <div class="pt-1 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <div><span class="font-semibold">Gợi ý tự nhiên hơn:</span> <span class="font-hanzi text-sm font-bold">${escapeHtml(res.naturalSuggestion)}</span></div>
-              <button type="button" data-speak-text="${escapeHtml(res.naturalSuggestion)}" title="Nghe câu gợi ý" class="p-1.5 rounded-lg bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 transition">
-                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-          ` : ''}
-        `;
+          ? 'rounded-xl p-3.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 animate-fade-in'
+          : 'rounded-xl p-3.5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 animate-fade-in';
+        fb.innerHTML = renderGrammarAIAnalysisHtml(res);
         window.lucide?.createIcons({ root: fb });
       } catch (err) {
         showToast(`Lỗi AI chấm câu tự đặt: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
@@ -790,7 +883,125 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       const pattern = sorted.map(w => escapeHtml(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
       if (!pattern) return html;
       const re = new RegExp(`(${pattern})`, 'g');
-      return html.replace(re, '<mark class="px-1 rounded bg-amber-200/80 dark:bg-amber-800/60 text-slate-900 dark:text-amber-100 font-bold">$1</mark>');
+      return html.replace(re, '<strong class="px-1 rounded bg-amber-200/80 dark:bg-amber-800/60 text-slate-900 dark:text-amber-100 font-bold">$1</strong>');
+    }
+
+    let vocabMiniStoryData = null;
+    let vocabMiniStoryShowPinyin = true;
+    let vocabMiniStoryShowVi = true;
+
+    function renderVocabMiniStoryCard() {
+      const card = document.getElementById('vocab-mini-story-card');
+      if (!card || !vocabMiniStoryData) return;
+
+      const titleEl = document.getElementById('vocab-story-title');
+      if (titleEl) titleEl.textContent = vocabMiniStoryData.title || 'Đoạn hội thoại HSK 3';
+
+      const targetsEl = document.getElementById('vocab-story-targets');
+      if (targetsEl) {
+        targetsEl.innerHTML = (vocabMiniStoryData.targetWords || []).map(w =>
+          `<span class="text-xs font-hanzi font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">${escapeHtml(w)}</span>`
+        ).join('');
+      }
+
+      const pyBtn = document.getElementById('btn-vocab-story-toggle-pinyin');
+      const viBtn = document.getElementById('btn-vocab-story-toggle-vi');
+      if (pyBtn) pyBtn.textContent = vocabMiniStoryShowPinyin ? 'Ẩn Pinyin' : 'Hiện Pinyin';
+      if (viBtn) viBtn.textContent = vocabMiniStoryShowVi ? 'Ẩn dịch Việt' : 'Hiện dịch Việt';
+
+      const linesEl = document.getElementById('vocab-story-lines');
+      if (linesEl) {
+        linesEl.innerHTML = (vocabMiniStoryData.lines || []).map(line => `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+            <div class="space-y-1 flex-1 min-w-0">
+              <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-relaxed">${highlightTargetWordsInZh(line.zh, vocabMiniStoryData.targetWords)}</div>
+              ${vocabMiniStoryShowPinyin && line.pinyin ? `<div class="text-xs sm:text-sm font-medium">${renderColoredPinyin(line.pinyin)}</div>` : ''}
+              ${vocabMiniStoryShowVi && line.vi ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">${escapeHtml(line.vi)}</div>` : ''}
+            </div>
+            <button type="button" data-speak-text="${escapeHtml(line.zh || '')}" title="Nghe câu này" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+      card.classList.remove('hidden');
+      window.lucide?.createIcons({ root: card });
+    }
+
+    function playVocabMiniStoryAll() {
+      if (!vocabMiniStoryData || !Array.isArray(vocabMiniStoryData.lines) || vocabMiniStoryData.lines.length === 0) return;
+      const fullText = vocabMiniStoryData.lines.map(l => String(l.zh || '').trim()).filter(Boolean).join('。');
+      if (fullText) speakChinese(fullText);
+    }
+
+    async function generateVocabMiniStoryWithAI(triggerBtnId = 'btn-vocab-mini-story') {
+      if (state.vocab.length === 0) {
+        showToast('Kho từ vựng đang trống. Hãy thêm từ trước khi tạo đoạn hội thoại.', 'info');
+        return;
+      }
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const picked = typeof pickWordsForMiniStory === 'function'
+        ? pickWordsForMiniStory(10, 15)
+        : state.vocab.slice(-15);
+
+      if (picked.length === 0) {
+        showToast('Không có từ vựng nào phù hợp để tạo đoạn hội thoại.', 'info');
+        return;
+      }
+
+      const btn = document.getElementById(triggerBtnId);
+      const origHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang viết hội thoại...</span>`;
+        window.lucide?.createIcons({ root: btn });
+      }
+
+      try {
+        const wordListText = picked.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung chuyên luyện đọc hiểu HSK 3. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON.';
+        const userPrompt = `Viết 1 đoạn hội thoại hoặc câu chuyện ngắn (5 đến 7 câu) trình độ HSK 3 thật tự nhiên, mạch lạc, lồng ghép tự nhiên các từ vựng mục tiêu sau: ${wordListText}.
+Trả về đúng JSON object theo mẫu:
+{
+  "title": "Tiêu đề ngắn bằng tiếng Việt (kèm tiêu đề tiếng Trung)",
+  "targetWords": ["từ 1", "từ 2"],
+  "lines": [
+    { "zh": "Câu tiếng Trung tự nhiên 1", "pinyin": "Phiên âm pinyin có dấu thanh đầy đủ", "vi": "Bản dịch tiếng Việt tự nhiên 1" }
+  ]
+}`;
+
+        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 20000);
+        if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
+          throw new Error('AI không trả về đoạn hội thoại hợp lệ.');
+        }
+
+        vocabMiniStoryData = {
+          title: String(res.title || 'Đoạn hội thoại HSK 3 từ các từ đã học').trim(),
+          targetWords: picked.map(v => v.hanzi),
+          lines: res.lines.map(l => ({
+            zh: String(l?.zh || '').trim(),
+            pinyin: String(l?.pinyin || '').trim(),
+            vi: String(l?.vi || '').trim()
+          })).filter(l => l.zh)
+        };
+        vocabMiniStoryShowPinyin = true;
+        vocabMiniStoryShowVi = true;
+        renderVocabMiniStoryCard();
+        document.getElementById('vocab-mini-story-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (err) {
+        showToast(`Lỗi AI tạo đoạn hội thoại: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+          window.lucide?.createIcons({ root: btn });
+        }
+      }
     }
 
     function renderAIReadingCard() {

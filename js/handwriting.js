@@ -239,7 +239,7 @@ function updateHwPinyinDisplay() {
   const item = hwQueue[hwIndex];
   const pinyinEl = document.getElementById('hw-pinyin');
   if (!item || !pinyinEl) return;
-  const show = state.pinyinQuizMode === 'always' || (state.pinyinQuizMode === 'after' && hwRevealed);
+  const show = hwBlindMode || state.pinyinQuizMode === 'always' || (state.pinyinQuizMode === 'after' && hwRevealed);
   pinyinEl.innerHTML = show && item.pinyin ? renderColoredPinyin(item.pinyin) : '';
 }
 
@@ -309,6 +309,7 @@ function startHandwritingMode(customList = null, preserveOrder = false, mode = n
   document.getElementById('quiz-empty').classList.add('hidden');
   document.getElementById('quiz-stage').classList.add('hidden');
   document.getElementById('flashcard-area')?.classList.add('hidden');
+  document.getElementById('dictation-area')?.classList.add('hidden');
   document.getElementById('quiz-summary').classList.add('hidden');
   document.getElementById('hw-mode-area').classList.remove('hidden');
   document.getElementById('hw-active-view').classList.remove('hidden');
@@ -398,8 +399,14 @@ let hwBlindMode = false;
 
 function setHwBlindMode(enabled) {
   hwBlindMode = Boolean(enabled);
+  const chk = document.getElementById('chk-hw-blind');
+  if (chk && chk.checked !== hwBlindMode) chk.checked = hwBlindMode;
+  if (hwBlindMode && state.hwSubMode !== 'quiz') {
+    state.hwSubMode = 'quiz';
+    updateHwSubModeUI();
+  }
   const hwArea = document.getElementById('hw-mode-area');
-  if (hwArea && !hwArea.classList.contains('hidden') && state.hwSubMode === 'quiz' && hwQueue.length > 0 && hwIndex < hwQueue.length) {
+  if (hwArea && !hwArea.classList.contains('hidden') && hwQueue.length > 0 && hwIndex < hwQueue.length) {
     renderHwCard();
   }
 }
@@ -425,15 +432,20 @@ function runHwQuizCharAt(charIdx, quizWriters, chars, item) {
   }
   const statusEl = document.getElementById('hw-quiz-status');
   if (statusEl) {
-    statusEl.textContent = `Đang viết chữ thứ ${charIdx + 1}/${chars.length}`;
+    statusEl.textContent = hwBlindMode
+      ? `Chế độ Viết mù — Chữ ${charIdx + 1}/${chars.length} (sai quá 2 lần sẽ tự gợi ý nét tiếp theo)`
+      : `Đang viết chữ thứ ${charIdx + 1}/${chars.length}`;
   }
 
-  let charMistakes = 0;
+  let strokeMistakes = 0;
   writer.quiz({
+    onCorrectStroke: () => {
+      strokeMistakes = 0;
+    },
     onMistake: () => {
-      charMistakes++;
-      if (hwBlindMode && charMistakes === 2 && typeof writer.showOutline === 'function') {
-        writer.showOutline();
+      strokeMistakes++;
+      if (strokeMistakes > 2 && typeof writer.highlightStroke === 'function') {
+        // HanziWriter also auto-hints via showHintAfterMisses: 2 while keeping full outline hidden
       }
       if (box) {
         box.classList.remove('animate-shake');
@@ -497,7 +509,7 @@ function renderHwCard() {
         padding: 6,
         showOutline: !hwBlindMode,
         showCharacter: false,
-        showHintAfterMisses: 3,
+        showHintAfterMisses: 2,
         strokeColor,
         outlineColor,
         drawingColor: '#4f46e5',

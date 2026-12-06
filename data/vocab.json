@@ -1,0 +1,14 @@
+[
+  { "id": "v1", "hanzi": "准备", "pinyin": "zhǔnbèi", "meaning": "chuẩn bị", "pos": "Động từ", "hsk": "HSK 2", "note": "Thường dùng: 准备考试 (chuẩn bị thi)" },
+  { "id": "v2", "hanzi": "影响", "pinyin": "yǐngxiǎng", "meaning": "ảnh hưởng", "pos": "Động từ", "hsk": "HSK 3", "note": "Có thể là danh từ hoặc động từ" },
+  { "id": "v3", "hanzi": "环境", "pinyin": "huánjìng", "meaning": "môi trường", "pos": "Danh từ", "hsk": "HSK 3", "note": "保护环境 (bảo vệ môi trường)" },
+  { "id": "v4", "hanzi": "决定", "pinyin": "juédìng", "meaning": "quyết định", "pos": "Động từ", "hsk": "HSK 3", "note": "Bộ băng 冫 + 定" },
+  { "id": "v5", "hanzi": "担心", "pinyin": "dānxīn", "meaning": "lo lắng", "pos": "Động từ", "hsk": "HSK 3", "note": "别担心 (đừng lo lắng)" },
+  { "id": "v6", "hanzi": "比较", "pinyin": "bǐjiào", "meaning": "khá, tương đối; so sánh", "pos": "Trạng từ", "hsk": "HSK 3", "note": "比较难 (khá khó)" },
+  { "id": "v7", "hanzi": "容易", "pinyin": "róngyì", "meaning": "dễ dàng", "pos": "Tính từ", "hsk": "HSK 3", "note": "Trái nghĩa với 难" },
+  { "id": "v8", "hanzi": "习惯", "pinyin": "xíguàn", "meaning": "thói quen, quen với", "pos": "Danh từ", "hsk": "HSK 3", "note": "好习惯 (thói quen tốt)" },
+  { "id": "v9", "hanzi": "发现", "pinyin": "fāxiàn", "meaning": "phát hiện", "pos": "Động từ", "hsk": "HSK 3", "note": "发现问题 (phát hiện vấn đề)" },
+  { "id": "v10", "hanzi": "需要", "pinyin": "xūyào", "meaning": "cần, cần thiết", "pos": "Động từ", "hsk": "HSK 3", "note": "需要帮助 (cần giúp đỡ)" },
+  { "id": "v11", "hanzi": "清楚", "pinyin": "qīngchu", "meaning": "rõ ràng", "pos": "Tính từ", "hsk": "HSK 3", "note": "听清楚 (nghe rõ)" },
+  { "id": "v12", "hanzi": "认真", "pinyin": "rènzhēn", "meaning": "chăm chỉ, nghiêm túc", "pos": "Tính từ", "hsk": "HSK 3", "note": "认真学习 (học tập chăm chỉ)" }
+]

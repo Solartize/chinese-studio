@@ -88,28 +88,68 @@
       countEl.textContent = String(wrongTotal);
     }
 
+    function isVocabDueForSrs(v, now = Date.now()) {
+      if (!v) return false;
+      const reps = Number(v.repetitions ?? v.srsLevel) || 0;
+      const wrong = Number(v.wrongCount) || 0;
+      const nextRev = Number(v.nextReview) || 0;
+      const hasHistory = Boolean(v.learned) || reps > 0 || wrong > 0 || nextRev > 0;
+      return hasHistory && nextRev <= now;
+    }
+
     function updateSrsDueButtonUI() {
       const countEl = document.getElementById('quiz-srs-due-count');
       const tomorrowEl = document.getElementById('quiz-srs-tomorrow-count');
       const navBadgeEl = document.getElementById('nav-srs-due-badge');
+      const homeDueCountEl = document.getElementById('home-due-count');
+      const homeUpcomingEl = document.getElementById('home-due-upcoming');
+      const homeDueBtn = document.getElementById('btn-home-due-review');
       const now = Date.now();
       const filtered = getFilteredVocab();
-      const dueTotal = filtered.filter(v => (v.learned || (Number(v.srsLevel) || 0) > 0) && (Number(v.nextReview) || 0) <= now).length;
+      const dueTotal = filtered.filter(v => isVocabDueForSrs(v, now)).length;
       if (countEl) countEl.textContent = String(dueTotal);
 
-      const allDueTotal = state.vocab.filter(v => (v.learned || (Number(v.srsLevel) || 0) > 0) && (Number(v.nextReview) || 0) <= now).length;
+      const allDueTotal = state.vocab.filter(v => isVocabDueForSrs(v, now)).length;
       if (navBadgeEl) {
         navBadgeEl.textContent = String(allDueTotal);
         navBadgeEl.classList.toggle('hidden', allDueTotal === 0);
       }
-      if (tomorrowEl) {
-        const endOfTomorrow = new Date();
-        endOfTomorrow.setHours(23, 59, 59, 999);
-        endOfTomorrow.setDate(endOfTomorrow.getDate() + 1);
-        const tomorrowEndTs = endOfTomorrow.getTime();
-        const tomorrowTotal = filtered.filter(v => (v.learned || (Number(v.srsLevel) || 0) > 0) && (Number(v.nextReview) || 0) > now && (Number(v.nextReview) || 0) <= tomorrowEndTs).length;
-        tomorrowEl.textContent = String(tomorrowTotal);
+      if (homeDueCountEl) {
+        homeDueCountEl.textContent = String(allDueTotal);
       }
+      if (homeDueBtn) {
+        homeDueBtn.classList.toggle('opacity-75', allDueTotal === 0);
+      }
+
+      const endOfTomorrow = new Date();
+      endOfTomorrow.setHours(23, 59, 59, 999);
+      endOfTomorrow.setDate(endOfTomorrow.getDate() + 1);
+      const tomorrowEndTs = endOfTomorrow.getTime();
+      const tomorrowTotal = filtered.filter(v => {
+        const nextRev = Number(v.nextReview) || 0;
+        return (v.learned || (Number(v.repetitions ?? v.srsLevel) || 0) > 0 || nextRev > 0) && nextRev > now && nextRev <= tomorrowEndTs;
+      }).length;
+      if (tomorrowEl) tomorrowEl.textContent = String(tomorrowTotal);
+      if (homeUpcomingEl) {
+        const allUpcoming = state.vocab.filter(v => {
+          const nextRev = Number(v.nextReview) || 0;
+          return nextRev > now && nextRev <= tomorrowEndTs;
+        }).length;
+        homeUpcomingEl.textContent = String(allUpcoming);
+      }
+    }
+
+    function startHomeDueReview() {
+      const now = Date.now();
+      const allDueList = state.vocab
+        .filter(v => isVocabDueForSrs(v, now))
+        .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
+      if (allDueList.length === 0) {
+        showToast('Tuyệt vời! Hiện không có từ nào đến hạn ôn tập.', 'success');
+        return;
+      }
+      if (typeof switchTab === 'function') switchTab('quiz');
+      startQuiz('srs', allDueList);
     }
 
     window.toggleVocabLearnedById = function(id) {
@@ -306,6 +346,7 @@
 
     const SRS_INTERVAL_DAYS = [1, 3, 7, 15, 30];
     const SRS_GOOD_INTERVAL_DAYS = [3, 7, 15, 30];
+    const SRS_FAIL_RETRY_MS = 10 * 60 * 1000; // 10 phút
 
     function recordVocabAnswerResult(vocabItem, ratingOrBool, options = {}) {
       if (!vocabItem) return;
@@ -316,38 +357,51 @@
         ? ratingOrBool
         : (ratingOrBool ? 'quiz_pass' : 'again');
 
+      const prevReps = Math.max(0, Number(target.repetitions ?? target.srsLevel) || 0);
+      const prevInterval = Math.max(0, Number(target.interval) || 0);
+      let easeFactor = Math.max(1.3, Number(target.easeFactor) || 2.5);
+
       if (rating === 'again') {
         target.correctStreak = 0;
+        target.repetitions = 0;
         target.srsLevel = 0;
-        target.nextReview = Date.now();
+        target.interval = 0;
+        target.easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
+        target.nextReview = Date.now() + SRS_FAIL_RETRY_MS;
         target.wrongCount = (Number(target.wrongCount) || 0) + 1;
       } else {
         let days = 1;
+        let nextReps = prevReps + 1;
         if (rating === 'hard') {
           target.correctStreak = (Number(target.correctStreak) || 0) + 1;
-          target.srsLevel = Math.max(1, Number(target.srsLevel) || 0);
-          days = 1;
-        } else if (rating === 'good') {
-          target.correctStreak = (Number(target.correctStreak) || 0) + 1;
-          target.srsLevel = Math.min(SRS_INTERVAL_DAYS.length, (Number(target.srsLevel) || 0) + 1);
-          const goodIdx = Math.min(Math.max(0, target.srsLevel - 1), SRS_GOOD_INTERVAL_DAYS.length - 1);
-          days = SRS_GOOD_INTERVAL_DAYS[goodIdx];
+          nextReps = Math.max(1, prevReps + 1);
+          easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
+          days = prevInterval > 0 ? Math.max(1, Math.round(prevInterval * 1.2)) : 1;
         } else if (rating === 'easy') {
           target.correctStreak = (Number(target.correctStreak) || 0) + 2;
-          target.srsLevel = Math.min(SRS_INTERVAL_DAYS.length, (Number(target.srsLevel) || 0) + 2);
-          days = Math.max(7, SRS_INTERVAL_DAYS[Math.min(target.srsLevel - 1, SRS_INTERVAL_DAYS.length - 1)]);
+          nextReps = prevReps + 2;
+          easeFactor = Math.min(3.0, Number((easeFactor + 0.15).toFixed(2)));
+          days = nextReps <= 2 ? 7 : Math.max(7, Math.round((prevInterval || 3) * easeFactor * 1.3));
         } else {
-          // Standard Quiz pass
+          // 'good' or standard 'quiz_pass': 1 ngày -> 3 ngày -> 7 ngày -> interval * easeFactor
           target.correctStreak = (Number(target.correctStreak) || 0) + 1;
-          target.srsLevel = (Number(target.srsLevel) || 0) + 1;
-          days = SRS_INTERVAL_DAYS[Math.min(target.srsLevel - 1, SRS_INTERVAL_DAYS.length - 1)];
+          nextReps = prevReps + 1;
+          if (nextReps === 1) days = 1;
+          else if (nextReps === 2) days = 3;
+          else if (nextReps === 3) days = 7;
+          else days = Math.max(7, Math.round((prevInterval || 7) * easeFactor));
+          easeFactor = Math.min(3.0, Number((easeFactor + 0.05).toFixed(2)));
         }
+        target.repetitions = nextReps;
+        target.srsLevel = nextReps;
+        target.interval = days;
+        target.easeFactor = easeFactor;
         target.nextReview = Date.now() + days * 24 * 60 * 60 * 1000;
 
         if ((Number(target.wrongCount) || 0) > 0) {
           target.wrongCount = Math.max(0, (Number(target.wrongCount) || 0) - 1);
         }
-        if (state.autoMarkLearned && (target.correctStreak >= 2 || target.srsLevel >= 2) && !target.learned) {
+        if (state.autoMarkLearned && (target.correctStreak >= 2 || target.repetitions >= 2) && !target.learned) {
           target.learned = true;
           target.wrongCount = 0;
           showToast(`Đã tự động đánh dấu "${target.hanzi}" là Đã học!`, 'success');
@@ -356,6 +410,9 @@
 
       vocabItem.correctStreak = target.correctStreak;
       vocabItem.srsLevel = target.srsLevel;
+      vocabItem.repetitions = target.repetitions;
+      vocabItem.interval = target.interval;
+      vocabItem.easeFactor = target.easeFactor;
       vocabItem.nextReview = target.nextReview;
       vocabItem.wrongCount = target.wrongCount;
       vocabItem.learned = target.learned;
@@ -484,6 +541,10 @@
         startFlashcardMode(pool, mode);
         return;
       }
+      if (state.quizFormat === 'dictation') {
+        startDictationMode(pool, mode);
+        return;
+      }
 
       state.quiz = {
         ...state.quiz,
@@ -500,6 +561,7 @@
 
       document.getElementById('hw-mode-area').classList.add('hidden');
       document.getElementById('flashcard-area')?.classList.add('hidden');
+      document.getElementById('dictation-area')?.classList.add('hidden');
       document.getElementById('quiz-empty').classList.add('hidden');
       document.getElementById('quiz-summary').classList.add('hidden');
       document.getElementById('quiz-stage').classList.remove('hidden');
@@ -521,7 +583,7 @@
     function startSrsDueQuiz() {
       const now = Date.now();
       const dueList = getFilteredVocab()
-        .filter(v => (v.learned || (Number(v.srsLevel) || 0) > 0) && (Number(v.nextReview) || 0) <= now)
+        .filter(v => isVocabDueForSrs(v, now))
         .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
       if (dueList.length === 0) {
         showToast('Tuyệt vời! Hôm nay không còn từ nào đến hạn ôn tập.', 'success');
@@ -986,6 +1048,9 @@
           snapshot: {
             correctStreak: targetVocab.correctStreak,
             srsLevel: targetVocab.srsLevel,
+            repetitions: targetVocab.repetitions,
+            interval: targetVocab.interval,
+            easeFactor: targetVocab.easeFactor,
             nextReview: targetVocab.nextReview,
             wrongCount: targetVocab.wrongCount,
             learned: targetVocab.learned
@@ -1021,6 +1086,9 @@
       if (target && ov.snapshot) {
         target.correctStreak = ov.snapshot.correctStreak;
         target.srsLevel = ov.snapshot.srsLevel;
+        target.repetitions = ov.snapshot.repetitions;
+        target.interval = ov.snapshot.interval;
+        target.easeFactor = ov.snapshot.easeFactor;
         target.nextReview = ov.snapshot.nextReview;
         target.wrongCount = ov.snapshot.wrongCount;
         target.learned = ov.snapshot.learned;
@@ -1170,6 +1238,7 @@ function exitStudySession() {
   document.getElementById('quiz-summary')?.classList.add('hidden');
   document.getElementById('flashcard-area')?.classList.add('hidden');
   document.getElementById('hw-mode-area')?.classList.add('hidden');
+  document.getElementById('dictation-area')?.classList.add('hidden');
   if (state.vocab.length === 0) {
     document.getElementById('quiz-empty')?.classList.remove('hidden');
   }
@@ -1194,6 +1263,7 @@ function startFlashcardMode(pool, mode) {
   fcFlipped = false;
 
   document.getElementById('hw-mode-area')?.classList.add('hidden');
+  document.getElementById('dictation-area')?.classList.add('hidden');
   document.getElementById('quiz-empty')?.classList.add('hidden');
   document.getElementById('quiz-summary')?.classList.add('hidden');
   document.getElementById('quiz-stage')?.classList.add('hidden');
@@ -1305,4 +1375,432 @@ function gradeFlashcard(rating) {
   renderFlashcard();
 }
 let hwQueue = [], hwIndex = 0, hwMissed = [], hwRevealed = false, hwDrawing = false, hwCtx = null, hwMode = 'all', hwStrokes = [], hwCurrentStroke = [], hwCustomSourceList = [], hwStartedAt = 0;
+
+// ==================== MODULE: DICTATION (NGHE CHÉP CHÍNH TẢ) ====================
+const dictState = {
+  queue: [],
+  index: 0,
+  score: 0,
+  missed: [],
+  answered: false,
+  inputMode: 'typing', // 'typing' | 'tiles'
+  sourceMode: 'word',  // 'word' | 'example'
+  tilePool: [],
+  tileSelected: [],
+  startedAt: 0,
+  totalCharsCorrect: 0,
+  totalCharsExpected: 0
+};
+
+function extractChineseExampleForDictation(item) {
+  if (!item) return { text: '', isExample: false };
+  const note = String(item.note || '');
+  // Tìm cụm chữ Hán dài hơn từ gốc trong ghi chú (VD: "Thường dùng: 准备考试 (chuẩn bị thi)")
+  const matches = note.match(/[\u4e00-\u9fff][\u4e00-\u9fff，。！？、\s]{1,}/g);
+  if (matches && matches.length > 0) {
+    const cleanTarget = String(item.hanzi || '').trim();
+    const candidate = matches
+      .map(m => m.replace(/\s+/g, '').trim())
+      .find(m => m.length >= Math.max(2, cleanTarget.length) && m !== cleanTarget);
+    if (candidate) {
+      return { text: candidate, isExample: true };
+    }
+  }
+  return { text: String(item.hanzi || '').trim(), isExample: false };
+}
+
+function getCurrentDictationTarget() {
+  const item = dictState.queue[dictState.index];
+  if (!item) return { item: null, hanzi: '', pinyin: '', isExample: false };
+  if (dictState.sourceMode === 'example') {
+    const ex = extractChineseExampleForDictation(item);
+    if (ex.isExample) {
+      return { item, hanzi: ex.text, pinyin: '', isExample: true };
+    }
+  }
+  return {
+    item,
+    hanzi: String(item.hanzi || '').trim(),
+    pinyin: String(item.pinyin || '').trim(),
+    isExample: false
+  };
+}
+
+function updateDictationRateButtonsUI() {
+  document.querySelectorAll('.dict-rate-btn').forEach(btn => {
+    const r = parseFloat(btn.dataset.dictRate || '1.0');
+    const active = Math.abs(r - (Number(state.speechRate) || 1.0)) < 0.01;
+    btn.className = active
+      ? 'dict-rate-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-sm transition'
+      : 'dict-rate-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition';
+  });
+}
+
+function setDictationRate(rate) {
+  state.speechRate = Number(rate) === 0.75 ? 0.75 : 1.0;
+  localStorage.setItem(STORAGE_KEY_SPEECH_RATE, String(state.speechRate));
+  updateSpeechRateButtonsUI();
+  updateDictationRateButtonsUI();
+}
+
+function setDictationInputMode(mode) {
+  dictState.inputMode = mode === 'tiles' ? 'tiles' : 'typing';
+  document.querySelectorAll('.dict-input-mode-btn').forEach(btn => {
+    const active = btn.dataset.dictInputMode === dictState.inputMode;
+    btn.className = active
+      ? 'dict-input-mode-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition'
+      : 'dict-input-mode-btn px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+  });
+  document.getElementById('dict-typing-box')?.classList.toggle('hidden', dictState.inputMode !== 'typing');
+  document.getElementById('dict-tiles-box')?.classList.toggle('hidden', dictState.inputMode !== 'tiles');
+  if (dictState.inputMode === 'typing' && !dictState.answered) {
+    document.getElementById('dict-input')?.focus();
+  }
+}
+
+function setDictationSourceMode(mode) {
+  dictState.sourceMode = mode === 'example' ? 'example' : 'word';
+  document.querySelectorAll('.dict-source-btn').forEach(btn => {
+    const active = btn.dataset.dictSource === dictState.sourceMode;
+    btn.className = active
+      ? 'dict-source-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition'
+      : 'dict-source-btn px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+  });
+  const area = document.getElementById('dictation-area');
+  if (area && !area.classList.contains('hidden') && dictState.queue.length > 0 && dictState.index < dictState.queue.length) {
+    renderDictationQuestion();
+  }
+}
+
+function playDictationAudio() {
+  const target = getCurrentDictationTarget();
+  if (!target.hanzi) return;
+  speakChinese(target.hanzi);
+}
+
+function buildDictationTiles(targetHanzi) {
+  const targetChars = Array.from(String(targetHanzi || '').replace(/[\s，。！？、,.!?]/g, ''));
+  const distractors = [];
+  const poolVocab = shuffleArray(state.vocab.filter(v => v.hanzi && v.hanzi !== targetHanzi));
+  for (const v of poolVocab) {
+    for (const ch of Array.from(v.hanzi)) {
+      if (/[\u4e00-\u9fff]/.test(ch) && !targetChars.includes(ch) && !distractors.includes(ch)) {
+        distractors.push(ch);
+        if (distractors.length >= Math.min(4, Math.max(2, targetChars.length))) break;
+      }
+    }
+    if (distractors.length >= Math.min(4, Math.max(2, targetChars.length))) break;
+  }
+  const combined = shuffleArray([...targetChars, ...distractors]).map((ch, idx) => ({
+    uid: `tile_${idx}_${ch}`,
+    char: ch,
+    used: false
+  }));
+  dictState.tilePool = combined;
+  dictState.tileSelected = [];
+  renderDictationTiles();
+}
+
+function renderDictationTiles() {
+  const selectedEl = document.getElementById('dict-tiles-selected');
+  const poolEl = document.getElementById('dict-tiles-pool');
+  if (!selectedEl || !poolEl) return;
+
+  if (dictState.tileSelected.length === 0) {
+    selectedEl.innerHTML = `<span class="text-xs text-slate-400 dark:text-slate-500 select-none">Bấm vào các thẻ chữ bên dưới để ghép đáp án...</span>`;
+  } else {
+    selectedEl.innerHTML = dictState.tileSelected.map((t, idx) => `
+      <button type="button" onclick="removeDictationTile(${idx})" ${dictState.answered ? 'disabled' : ''} class="font-hanzi px-3 py-1.5 rounded-xl bg-blue-600 text-white text-lg font-bold shadow-sm hover:bg-blue-700 transition disabled:opacity-70">
+        ${escapeHtml(t.char)}
+      </button>
+    `).join('');
+  }
+
+  poolEl.innerHTML = dictState.tilePool.map((t, idx) => `
+    <button type="button" onclick="pickDictationTile(${idx})" ${t.used || dictState.answered ? 'disabled' : ''} class="font-hanzi px-3.5 py-2 rounded-xl border text-lg font-bold transition ${t.used ? 'bg-slate-100 dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 border-slate-200 dark:border-slate-800 cursor-not-allowed' : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 shadow-sm cursor-pointer'}">
+      ${escapeHtml(t.char)}
+    </button>
+  `).join('');
+}
+
+window.pickDictationTile = function(poolIdx) {
+  if (dictState.answered) return;
+  const tile = dictState.tilePool[poolIdx];
+  if (!tile || tile.used) return;
+  tile.used = true;
+  dictState.tileSelected.push(tile);
+  renderDictationTiles();
+};
+
+window.removeDictationTile = function(selIdx) {
+  if (dictState.answered) return;
+  const removed = dictState.tileSelected.splice(selIdx, 1)[0];
+  if (removed) {
+    const orig = dictState.tilePool.find(t => t.uid === removed.uid);
+    if (orig) orig.used = false;
+  }
+  renderDictationTiles();
+};
+
+function clearDictationTiles() {
+  if (dictState.answered) return;
+  dictState.tilePool.forEach(t => { t.used = false; });
+  dictState.tileSelected = [];
+  renderDictationTiles();
+}
+
+function normalizePinyinNoTone(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[üǖǘǚǜ]/gi, 'u')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+function gradeDictationCharByChar(userRaw, targetHanzi, targetPinyin) {
+  const cleanUser = String(userRaw || '').trim();
+  const hasChinese = /[\u4e00-\u9fff]/.test(cleanUser);
+  const cleanTargetHanzi = String(targetHanzi || '').replace(/[\s，。！？、,.!?]/g, '');
+
+  if (hasChinese || !targetPinyin) {
+    const uChars = Array.from(cleanUser.replace(/[\s，。！？、,.!?]/g, ''));
+    const tChars = Array.from(cleanTargetHanzi);
+    const maxLen = Math.max(uChars.length, tChars.length);
+    let correct = 0;
+    const tokens = [];
+    for (let i = 0; i < maxLen; i++) {
+      const uc = uChars[i];
+      const tc = tChars[i];
+      if (uc && tc && uc === tc) {
+        correct++;
+        tokens.push(`<span class="dict-char-ok font-hanzi text-lg" title="Đúng">${escapeHtml(uc)}</span>`);
+      } else if (uc && tc) {
+        tokens.push(`<span class="inline-flex items-center gap-0.5"><span class="dict-char-err font-hanzi text-lg" title="Bạn nhập">${escapeHtml(uc)}</span><span class="dict-char-miss font-hanzi text-lg" title="Đáp án đúng">${escapeHtml(tc)}</span></span>`);
+      } else if (uc && !tc) {
+        tokens.push(`<span class="dict-char-err font-hanzi text-lg" title="Thừa ký tự">${escapeHtml(uc)}</span>`);
+      } else if (!uc && tc) {
+        tokens.push(`<span class="dict-char-miss font-hanzi text-lg" title="Thiếu ký tự">${escapeHtml(tc)}</span>`);
+      }
+    }
+    const expected = Math.max(1, tChars.length);
+    const isExact = correct === tChars.length && uChars.length === tChars.length;
+    return { mode: 'hanzi', correct, expected, isExact, html: tokens.join(' ') };
+  }
+
+  // Pinyin comparison (character-by-character ignoring tones & spaces)
+  const uNorm = normalizePinyinNoTone(cleanUser);
+  const tNorm = normalizePinyinNoTone(targetPinyin);
+  const uChars = Array.from(uNorm);
+  const tChars = Array.from(tNorm);
+  const maxLen = Math.max(uChars.length, tChars.length);
+  let correct = 0;
+  const tokens = [];
+  for (let i = 0; i < maxLen; i++) {
+    const uc = uChars[i];
+    const tc = tChars[i];
+    if (uc && tc && uc === tc) {
+      correct++;
+      tokens.push(`<span class="dict-char-ok font-mono text-sm">${escapeHtml(uc)}</span>`);
+    } else if (uc && tc) {
+      tokens.push(`<span class="inline-flex items-center gap-0.5"><span class="dict-char-err font-mono text-sm">${escapeHtml(uc)}</span><span class="dict-char-miss font-mono text-sm">${escapeHtml(tc)}</span></span>`);
+    } else if (uc && !tc) {
+      tokens.push(`<span class="dict-char-err font-mono text-sm">${escapeHtml(uc)}</span>`);
+    } else if (!uc && tc) {
+      tokens.push(`<span class="dict-char-miss font-mono text-sm">${escapeHtml(tc)}</span>`);
+    }
+  }
+  const expected = Math.max(1, tChars.length);
+  const isExact = correct === tChars.length && uChars.length === tChars.length;
+  return { mode: 'pinyin', correct, expected, isExact, html: tokens.join('') };
+}
+
+function startDictationMode(pool, mode) {
+  clearAutoNextTimer();
+  stopQuizCountdown();
+  state.quiz.active = false;
+
+  dictState.queue = [...pool];
+  dictState.index = 0;
+  dictState.score = 0;
+  dictState.missed = [];
+  dictState.answered = false;
+  dictState.startedAt = Date.now();
+  dictState.totalCharsCorrect = 0;
+  dictState.totalCharsExpected = 0;
+
+  document.getElementById('quiz-empty')?.classList.add('hidden');
+  document.getElementById('quiz-stage')?.classList.add('hidden');
+  document.getElementById('quiz-summary')?.classList.add('hidden');
+  document.getElementById('flashcard-area')?.classList.add('hidden');
+  document.getElementById('hw-mode-area')?.classList.add('hidden');
+  document.getElementById('dictation-area')?.classList.remove('hidden');
+  document.getElementById('dict-active-view')?.classList.remove('hidden');
+  document.getElementById('dict-summary-view')?.classList.add('hidden');
+
+  updateDictationRateButtonsUI();
+  setDictationInputMode(dictState.inputMode);
+  renderDictationQuestion();
+}
+
+function renderDictationQuestion() {
+  if (dictState.index >= dictState.queue.length) {
+    renderDictationSummary();
+    return;
+  }
+  dictState.answered = false;
+  const total = dictState.queue.length;
+  const target = getCurrentDictationTarget();
+
+  document.getElementById('dict-progress').textContent = `Câu ${dictState.index + 1} / ${total}`;
+  document.getElementById('dict-progress-bar').style.width = `${((dictState.index + 1) / total) * 100}%`;
+
+  const hintEl = document.getElementById('dict-source-hint');
+  if (hintEl) {
+    hintEl.textContent = target.isExample
+      ? `Đang đọc cụm ví dụ chứa từ mục tiêu (${Array.from(target.hanzi).length} chữ Hán)`
+      : `Đang đọc từ vựng (${Array.from(target.hanzi).length} chữ Hán) — Nhập Hán tự hoặc Pinyin`;
+  }
+
+  const inputEl = document.getElementById('dict-input');
+  if (inputEl) {
+    inputEl.value = '';
+    inputEl.disabled = false;
+  }
+  const checkBtn = document.getElementById('btn-dict-check');
+  if (checkBtn) checkBtn.disabled = false;
+
+  const fbEl = document.getElementById('dict-feedback');
+  if (fbEl) {
+    fbEl.classList.add('hidden');
+    fbEl.innerHTML = '';
+  }
+  document.getElementById('btn-dict-next')?.classList.add('hidden');
+
+  buildDictationTiles(target.hanzi);
+  if (dictState.inputMode === 'typing') {
+    inputEl?.focus();
+  }
+  window.lucide?.createIcons({ root: document.getElementById('dictation-area') });
+
+  // Tự động đọc câu/từ khi mở câu mới
+  setTimeout(() => playDictationAudio(), 120);
+}
+
+function submitDictationAnswer() {
+  if (dictState.answered) return;
+  const target = getCurrentDictationTarget();
+  if (!target.item) return;
+
+  const userAnswer = dictState.inputMode === 'tiles'
+    ? dictState.tileSelected.map(t => t.char).join('')
+    : (document.getElementById('dict-input')?.value || '').trim();
+
+  if (!userAnswer) {
+    showToast(dictState.inputMode === 'tiles' ? 'Hãy bấm ghép các thẻ chữ trước khi kiểm tra.' : 'Vui lòng nhập chữ Hán hoặc Pinyin bạn nghe được.', 'info');
+    return;
+  }
+
+  dictState.answered = true;
+  const inputEl = document.getElementById('dict-input');
+  if (inputEl) inputEl.disabled = true;
+  const checkBtn = document.getElementById('btn-dict-check');
+  if (checkBtn) checkBtn.disabled = true;
+  renderDictationTiles();
+
+  const graded = gradeDictationCharByChar(userAnswer, target.hanzi, target.pinyin);
+  dictState.totalCharsCorrect += graded.correct;
+  dictState.totalCharsExpected += graded.expected;
+  const charPct = Math.round((graded.correct / graded.expected) * 100);
+
+  if (graded.isExact) {
+    dictState.score++;
+  } else {
+    dictState.missed.push(target.item);
+  }
+  recordVocabAnswerResult(target.item, graded.isExact);
+
+  const fbEl = document.getElementById('dict-feedback');
+  if (fbEl) {
+    fbEl.classList.remove('hidden');
+    fbEl.className = graded.isExact
+      ? 'rounded-2xl p-4 space-y-2.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 animate-fade-in'
+      : 'rounded-2xl p-4 space-y-2.5 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 animate-fade-in';
+    fbEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-sm font-bold ${graded.isExact ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">
+          ${graded.isExact ? 'Chính xác tuyệt đối!' : `Đúng ${graded.correct}/${graded.expected} ký tự (${charPct}%)`}
+        </span>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Chấm theo: ${graded.mode === 'hanzi' ? 'Chữ Hán' : 'Pinyin'}
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 pt-1">
+        ${graded.html}
+      </div>
+      <div class="pt-2 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span class="font-hanzi text-xl font-bold text-slate-900 dark:text-white mr-2">${escapeHtml(target.hanzi)}</span>
+          ${target.item.pinyin ? `<span class="text-sm font-medium mr-2">${renderColoredPinyin(target.item.pinyin)}</span>` : ''}
+          <span class="text-sm text-slate-600 dark:text-slate-300">— ${escapeHtml(target.item.meaning || '')}</span>
+        </div>
+        <button type="button" onclick="playDictationAudio()" class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-blue-600 dark:text-blue-400 border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+          <span>Nghe lại</span>
+        </button>
+      </div>
+    `;
+  }
+
+  document.getElementById('btn-dict-next')?.classList.remove('hidden');
+  window.lucide?.createIcons({ root: document.getElementById('dictation-area') });
+}
+
+function nextDictationQuestion() {
+  dictState.index++;
+  renderDictationQuestion();
+}
+
+function renderDictationSummary() {
+  document.getElementById('dict-active-view')?.classList.add('hidden');
+  document.getElementById('dict-summary-view')?.classList.remove('hidden');
+
+  const total = dictState.queue.length;
+  const pct = total > 0 ? Math.round((dictState.score / total) * 100) : 0;
+  const charPct = dictState.totalCharsExpected > 0
+    ? Math.round((dictState.totalCharsCorrect / dictState.totalCharsExpected) * 100)
+    : 0;
+
+  document.getElementById('dict-summary-score').textContent = `${dictState.score} / ${total} câu (${pct}%) • Chính xác ký tự: ${charPct}%`;
+  const timeEl = document.getElementById('dict-summary-time');
+  if (timeEl) {
+    timeEl.textContent = dictState.startedAt > 0
+      ? `Thời gian hoàn thành: ${formatElapsedDuration(Date.now() - dictState.startedAt)}`
+      : '';
+  }
+
+  const missedWrap = document.getElementById('dict-missed-wrapper');
+  const missedList = document.getElementById('dict-missed-list');
+  const retryBtn = document.getElementById('btn-dict-retry-missed');
+  if (dictState.missed.length > 0) {
+    missedWrap?.classList.remove('hidden');
+    retryBtn?.classList.remove('hidden');
+    if (missedList) {
+      missedList.innerHTML = dictState.missed.map(m => `
+        <div class="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/60 flex items-center justify-between gap-2">
+          <div>
+            <span class="font-hanzi text-lg font-bold text-slate-900 dark:text-white mr-2">${escapeHtml(m.hanzi)}</span>
+            <span class="text-xs text-blue-600 dark:text-blue-400">${escapeHtml(m.pinyin || '')}</span>
+          </div>
+          <span class="text-sm font-medium text-slate-700 dark:text-slate-200">${escapeHtml(m.meaning)}</span>
+        </div>
+      `).join('');
+    }
+  } else {
+    missedWrap?.classList.add('hidden');
+    retryBtn?.classList.add('hidden');
+  }
+  window.lucide?.createIcons({ root: document.getElementById('dictation-area') });
+}
+
 

@@ -29,6 +29,7 @@
           document.getElementById('quiz-summary').classList.add('hidden');
           document.getElementById('flashcard-area')?.classList.add('hidden');
           document.getElementById('hw-mode-area')?.classList.add('hidden');
+          document.getElementById('dictation-area')?.classList.add('hidden');
         } else {
           document.getElementById('quiz-empty').classList.add('hidden');
           if (state.quiz.active && !state.quiz.answered) {
@@ -42,9 +43,72 @@
       window.lucide?.createIcons({ root: target || document.body });
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    function showSwUpdateToast(worker) {
+      if (!worker || document.getElementById('sw-update-toast')) return;
+      const toast = document.createElement('div');
+      toast.id = 'sw-update-toast';
+      toast.className = 'sw-update-toast bg-slate-900 dark:bg-slate-800 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 flex items-start gap-3';
+      toast.innerHTML = `
+        <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </div>
+        <div class="flex-1 min-w-0 space-y-2">
+          <div>
+            <p class="text-sm font-semibold text-white">Đã có phiên bản mới!</p>
+            <p class="text-xs text-slate-300 mt-0.5">Bấm cập nhật ngay để tải dữ liệu và tính năng mới nhất.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-sw-update-now" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">Cập nhật ngay</button>
+            <button type="button" id="btn-sw-update-later" class="px-2.5 py-1.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 text-xs font-medium transition">Để sau</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(toast);
+      window.lucide?.createIcons({ root: toast });
+
+      document.getElementById('btn-sw-update-now')?.addEventListener('click', () => {
+        const btn = document.getElementById('btn-sw-update-now');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Đang cập nhật...';
+        }
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      });
+      document.getElementById('btn-sw-update-later')?.addEventListener('click', () => {
+        toast.remove();
+      });
+    }
+
+    function registerServiceWorkerWithPrompt() {
+      if (!('serviceWorker' in navigator) || !(window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+        return;
+      }
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showSwUpdateToast(reg.waiting);
+        }
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showSwUpdateToast(newWorker);
+            }
+          });
+        });
+      }).catch(() => {});
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
       initTheme();
-      loadData();
+      await loadData();
       state.autoMarkLearned = localStorage.getItem(STORAGE_KEY_AUTO_LEARNED) === 'true';
       const chkAutoLearned = document.getElementById('chk-auto-learned');
       if (chkAutoLearned) chkAutoLearned.checked = state.autoMarkLearned;
@@ -82,9 +146,7 @@
       updateQuizDeckInfoUI();
       updateGistSyncStatusUI();
 
-      if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      }
+      registerServiceWorkerWithPrompt();
 
       // Header & Nav
       document.getElementById('btn-theme').addEventListener('click', toggleTheme);
@@ -528,6 +590,30 @@
       document.getElementById('btn-start-quiz-all').addEventListener('click', () => startQuiz('all'));
       document.getElementById('btn-start-quiz-wrong')?.addEventListener('click', startWrongVocabQuiz);
       document.getElementById('btn-start-quiz-srs')?.addEventListener('click', startSrsDueQuiz);
+      document.getElementById('btn-home-due-review')?.addEventListener('click', startHomeDueReview);
+      document.getElementById('btn-dict-play')?.addEventListener('click', playDictationAudio);
+      document.querySelectorAll('.dict-rate-btn').forEach(btn => {
+        btn.addEventListener('click', () => setDictationRate(parseFloat(btn.dataset.dictRate || '1.0')));
+      });
+      document.querySelectorAll('.dict-input-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => setDictationInputMode(btn.dataset.dictInputMode));
+      });
+      document.querySelectorAll('.dict-source-btn').forEach(btn => {
+        btn.addEventListener('click', () => setDictationSourceMode(btn.dataset.dictSource));
+      });
+      document.getElementById('btn-dict-check')?.addEventListener('click', submitDictationAnswer);
+      document.getElementById('btn-dict-next')?.addEventListener('click', nextDictationQuestion);
+      document.getElementById('btn-dict-clear-tiles')?.addEventListener('click', clearDictationTiles);
+      document.getElementById('btn-dict-retry-missed')?.addEventListener('click', () => {
+        if (dictState.missed.length > 0) startDictationMode(dictState.missed, 'missed');
+      });
+      document.getElementById('dict-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (dictState.answered) nextDictationQuestion();
+          else submitDictationAnswer();
+        }
+      });
       document.getElementById('btn-quiz-next').addEventListener('click', nextQuizQuestion);
       document.getElementById('btn-selfcheck-submit').addEventListener('click', handleSelfCheckSubmit);
       document.getElementById('btn-selfcheck-skip')?.addEventListener('click', handleSelfCheckSkip);
@@ -592,6 +678,20 @@
         });
       });
       document.getElementById('btn-ai-weak-reading')?.addEventListener('click', generateAIWeakWordsReading);
+      document.getElementById('btn-vocab-mini-story')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-mini-story'));
+      document.getElementById('btn-vocab-story-regen')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-story-regen'));
+      document.getElementById('btn-vocab-story-close')?.addEventListener('click', () => {
+        document.getElementById('vocab-mini-story-card')?.classList.add('hidden');
+      });
+      document.getElementById('btn-vocab-story-play-all')?.addEventListener('click', playVocabMiniStoryAll);
+      document.getElementById('btn-vocab-story-toggle-pinyin')?.addEventListener('click', () => {
+        vocabMiniStoryShowPinyin = !vocabMiniStoryShowPinyin;
+        renderVocabMiniStoryCard();
+      });
+      document.getElementById('btn-vocab-story-toggle-vi')?.addEventListener('click', () => {
+        vocabMiniStoryShowVi = !vocabMiniStoryShowVi;
+        renderVocabMiniStoryCard();
+      });
       document.getElementById('btn-ai-reading-close')?.addEventListener('click', () => {
         document.getElementById('ai-reading-card')?.classList.add('hidden');
       });
@@ -1074,7 +1174,16 @@
         else if (action === 'reveal') toggleRevealGrammar(id);
         else if (action === 'toggle-learned') toggleGrammarLearnedById(id);
         else if (action === 'examples') toggleGrammarExamples(id);
+        else if (action === 'toggle-ai-check') toggleGrammarAICheck(id);
+        else if (action === 'ai-check-sentence') checkGrammarCardSentenceWithAI(id);
         else if (action === 'practice') practiceGrammarById(id);
+      });
+      document.getElementById('grammar-list')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target && e.target.id && e.target.id.startsWith('grammar-ai-input-')) {
+          e.preventDefault();
+          const gid = e.target.id.replace('grammar-ai-input-', '');
+          if (gid) checkGrammarCardSentenceWithAI(gid);
+        }
       });
 
       switchTab('vocab');

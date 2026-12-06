@@ -44,7 +44,7 @@
   <!-- HanziWriter for Stroke Order Animation -->
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=20261202_5" />
+  <link rel="stylesheet" href="style.css?v=20261206_1" />
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
 
@@ -136,6 +136,30 @@
 
     <!-- ==================== TAB 1: KHO TỪ VỰNG ==================== -->
     <section id="tab-vocab" class="tab-panel space-y-6 animate-fade-in">
+      <!-- Home Due Review (SRS) Banner -->
+      <div id="home-due-banner" class="bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-sky-950/40 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Ôn tập từ đến hạn (SRS)</h2>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
+                <span id="home-due-count">0</span>&nbsp;từ cần ôn
+              </span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+              Ưu tiên ôn các từ sắp quên theo lịch lặp lại ngắt quãng • Ngày mai: <strong id="home-due-upcoming" class="text-slate-800 dark:text-slate-100">0</strong> từ
+            </p>
+          </div>
+        </div>
+        <button id="btn-home-due-review" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2 shrink-0">
+          <i data-lucide="play" class="w-4 h-4"></i>
+          <span>Ôn tập từ đến hạn</span>
+        </button>
+      </div>
+
       <!-- Add Single Vocab Card -->
       <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -144,6 +168,10 @@
             <span>Thêm Hán tự khó nhớ</span>
           </h2>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-vocab-mini-story" type="button" class="px-3 py-1.5 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-100 dark:hover:bg-fuchsia-900/50 border border-fuchsia-200 dark:border-fuchsia-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+              <i data-lucide="book-open-text" class="w-4 h-4"></i>
+              <span>Tạo đoạn hội thoại từ các từ đã học</span>
+            </button>
             <button id="btn-open-starter-packs" type="button" class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
               <i data-lucide="package-plus" class="w-4 h-4"></i>
               <span>Nạp gói HSK mẫu</span>
@@ -238,6 +266,35 @@
             </button>
           </div>
         </form>
+      </div>
+
+      <!-- AI Mini-Story Card (HSK 3 Dialogue from Learned/Weak Vocab) -->
+      <div id="vocab-mini-story-card" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-fuchsia-200 dark:border-fuchsia-800/70 p-5 sm:p-6 shadow-sm space-y-4 animate-fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-fuchsia-100 dark:bg-fuchsia-900/40 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center shrink-0">
+              <i data-lucide="book-open-text" class="w-4 h-4"></i>
+            </div>
+            <h3 id="vocab-story-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">Đoạn hội thoại HSK 3</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="btn-vocab-story-play-all" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              <span>Nghe toàn đoạn</span>
+            </button>
+            <button type="button" id="btn-vocab-story-toggle-pinyin" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition">Ẩn Pinyin</button>
+            <button type="button" id="btn-vocab-story-toggle-vi" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition">Ẩn dịch Việt</button>
+            <button type="button" id="btn-vocab-story-regen" title="Tạo đoạn khác" class="px-2.5 py-1.5 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-100 dark:hover:bg-fuchsia-900/50 text-xs font-medium transition flex items-center gap-1">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Tạo mới</span>
+            </button>
+            <button type="button" id="btn-vocab-story-close" title="Đóng" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div id="vocab-story-targets" class="flex flex-wrap items-center gap-1.5"></div>
+        <div id="vocab-story-lines" class="space-y-2.5"></div>
       </div>
 
       <!-- Vocab Overall Progress & HSK Stats -->
@@ -489,6 +546,7 @@
               <button type="button" data-quiz-format="cloze" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Điền câu (Cloze)</button>
               <button type="button" data-quiz-format="flashcard" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Flashcard</button>
               <button type="button" data-quiz-format="handwriting" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luyện viết tay</button>
+              <button type="button" data-quiz-format="dictation" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Nghe chép</button>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -647,12 +705,17 @@
         <div id="hw-active-view" class="space-y-6">
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-indigo-600 dark:text-indigo-400">Luyện viết tay Hán tự</span>
                 <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
                   <button type="button" data-hw-submode="free" class="hw-submode-btn px-2.5 py-1 rounded-md text-[11px] font-medium transition">Viết tự do</button>
                   <button type="button" data-hw-submode="quiz" class="hw-submode-btn px-2.5 py-1 rounded-md text-[11px] font-medium transition">Theo nét chuẩn</button>
                 </div>
+                <label class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer select-none" title="Ẩn hoàn toàn nét mẫu chữ Hán, chỉ hiện Pinyin + Nghĩa tiếng Việt">
+                  <input id="chk-hw-blind" type="checkbox" class="sr-only" />
+                  <span class="toggle-switch"></span>
+                  <span>Viết mù</span>
+                </label>
               </div>
               <div class="flex items-center gap-2.5">
                 <button type="button" id="btn-hw-toggle-learned" onclick="toggleCurrentHwLearned()" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
@@ -702,10 +765,6 @@
             <div id="hw-quiz-writers" class="flex flex-wrap items-center justify-center gap-3"></div>
             <div class="flex flex-wrap items-center justify-center gap-2.5">
               <p id="hw-quiz-status" class="text-xs text-slate-500 dark:text-slate-400">Viết theo nét mờ từ trái sang phải</p>
-              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                <input id="chk-hw-blind" type="checkbox" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
-                <span>Ẩn nét mờ (Blind Recall)</span>
-              </label>
               <button type="button" id="btn-hw-quiz-hint" class="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-xs font-medium transition flex items-center gap-1">
                 <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
                 <span>Gợi ý 1 nét</span>
@@ -768,6 +827,124 @@
             <button type="button" onclick="startHandwritingMode(null, false, hwMode)" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition flex items-center gap-2">
               <i data-lucide="shuffle" class="w-4 h-4"></i>
               <span>Luyện lại từ đầu</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dictation (Nghe chép chính tả) Container -->
+      <div id="dictation-area" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-8 shadow-sm space-y-6 animate-fade-in">
+        <!-- Active Dictation View -->
+        <div id="dict-active-view" class="space-y-6">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-blue-600 dark:text-blue-400 font-semibold flex items-center gap-1.5">
+                  <i data-lucide="headphones" class="w-4 h-4"></i>
+                  <span>Luyện nghe - chép chính tả</span>
+                </span>
+                <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+                  <button type="button" data-dict-source="word" class="dict-source-btn px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">Từ vựng</button>
+                  <button type="button" data-dict-source="example" class="dict-source-btn px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Câu ví dụ</button>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5">
+                <span id="dict-progress" class="text-slate-500 dark:text-slate-400">Câu 1 / 10</span>
+                <button type="button" onclick="exitStudySession()" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Thoát phiên</span>
+                </button>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="dict-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+            </div>
+          </div>
+
+          <!-- Audio Player Controls -->
+          <div class="flex flex-col items-center gap-3 py-2">
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" id="btn-dict-play" class="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm sm:text-base font-semibold shadow-md transition flex items-center gap-2">
+                <i data-lucide="volume-2" class="w-5 h-5"></i>
+                <span>Nghe phát âm (zh-CN)</span>
+              </button>
+              <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-1.5">Tốc độ:</span>
+                <button type="button" data-dict-rate="0.75" class="dict-rate-btn px-2.5 py-1 rounded-lg text-xs font-medium transition">0.75x</button>
+                <button type="button" data-dict-rate="1.0" class="dict-rate-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-sm transition">1.0x</button>
+              </div>
+            </div>
+            <p id="dict-source-hint" class="text-xs text-slate-500 dark:text-slate-400 text-center">Nghe âm thanh và chép lại chữ Hán hoặc Pinyin</p>
+          </div>
+
+          <!-- Input Mode Switcher -->
+          <div class="max-w-xl mx-auto w-full space-y-4">
+            <div class="flex items-center justify-center">
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 gap-1">
+                <button type="button" data-dict-input-mode="typing" class="dict-input-mode-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm transition">Gõ Hán tự / Pinyin</button>
+                <button type="button" data-dict-input-mode="tiles" class="dict-input-mode-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Ghép thẻ từ</button>
+              </div>
+            </div>
+
+            <!-- Mode A: Typing Input -->
+            <div id="dict-typing-box" class="space-y-2.5">
+              <input id="dict-input" type="text" autocomplete="off" placeholder="Gõ chữ Hán (VD: 准备) hoặc Pinyin (VD: zhunbei)..." class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-lg font-hanzi text-center focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+
+            <!-- Mode B: Tile Assembly -->
+            <div id="dict-tiles-box" class="hidden space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Đáp án bạn ghép:</span>
+                <button type="button" id="btn-dict-clear-tiles" class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">Xóa ghép lại</button>
+              </div>
+              <div id="dict-tiles-selected" class="min-h-[54px] p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-center gap-2"></div>
+              <div id="dict-tiles-pool" class="flex flex-wrap items-center justify-center gap-2 pt-1"></div>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button type="button" id="btn-dict-check" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                <span>Kiểm tra chính tả</span>
+              </button>
+              <button type="button" id="btn-dict-next" class="hidden px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+                <span>Câu tiếp theo</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Character-by-Character Feedback -->
+            <div id="dict-feedback" class="hidden"></div>
+          </div>
+        </div>
+
+        <!-- Dictation Summary View -->
+        <div id="dict-summary-view" class="hidden space-y-6">
+          <div class="text-center space-y-2">
+            <div class="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+              <i data-lucide="headphones" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Hoàn thành phiên Nghe chép chính tả!</h3>
+            <p id="dict-summary-score" class="text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-400"></p>
+            <p id="dict-summary-time" class="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400"></p>
+          </div>
+
+          <div id="dict-missed-wrapper" class="hidden space-y-3">
+            <h4 class="text-sm font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i>
+              <span>Các từ cần nghe chép lại:</span>
+            </h4>
+            <div id="dict-missed-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button type="button" id="btn-dict-retry-missed" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition flex items-center gap-2">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>Nghe chép lại từ sai</span>
+            </button>
+            <button type="button" onclick="startQuiz('quick10')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition flex items-center gap-2">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+              <span>Luyện phiên mới</span>
             </button>
           </div>
         </div>
@@ -1563,12 +1740,12 @@
   </div>
 
   <!-- ==================== APPLICATION MODULES ==================== -->
-  <script src="js/storage.js?v=20261202_6"></script>
-  <script src="js/ai.js?v=20261202_6"></script>
-  <script src="js/vocab.js?v=20261202_6"></script>
-  <script src="js/quiz.js?v=20261202_6"></script>
-  <script src="js/handwriting.js?v=20261202_6"></script>
-  <script src="js/grammar.js?v=20261202_6"></script>
-  <script src="js/main.js?v=20261202_6"></script>
+  <script src="js/storage.js?v=20261206_1"></script>
+  <script src="js/ai.js?v=20261206_1"></script>
+  <script src="js/vocab.js?v=20261206_1"></script>
+  <script src="js/quiz.js?v=20261206_1"></script>
+  <script src="js/handwriting.js?v=20261206_1"></script>
+  <script src="js/grammar.js?v=20261206_1"></script>
+  <script src="js/main.js?v=20261206_1"></script>
 </body>
 </html>

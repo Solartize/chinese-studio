@@ -1,4 +1,42 @@
 ﻿// ==================== MODULE: VOCABULARY & TOPICS ====================
+    async function fetchStarterVocabData() {
+      try {
+        const res = await fetch('./data/vocab.json');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch (err) {
+        console.warn('Không thể tải data/vocab.json:', err);
+        return [];
+      }
+    }
+
+    function pickWordsForMiniStory(minCount = 10, maxCount = 15) {
+      const picked = [];
+      const seen = new Set();
+      const addWord = (v) => {
+        if (!v || !v.hanzi || seen.has(v.id) || picked.length >= maxCount) return;
+        seen.add(v.id);
+        picked.push(v);
+      };
+
+      // Ưu tiên 1: Từ hay sai
+      const wrongWords = state.vocab
+        .filter(v => (Number(v.wrongCount) || 0) > 0)
+        .sort((a, b) => (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0));
+      wrongWords.slice(0, 8).forEach(addWord);
+
+      // Ưu tiên 2: Từ đã học gần nhất (từ cuối mảng về đầu)
+      const learnedRecent = [...state.vocab].reverse().filter(v => v.learned);
+      learnedRecent.forEach(addWord);
+
+      // Ưu tiên 3: Các từ gần nhất trong kho để đủ 10-15 từ
+      if (picked.length < minCount) {
+        [...state.vocab].reverse().forEach(addWord);
+      }
+      return picked.slice(0, maxCount);
+    }
+
     function normalizeSearchText(str) {
       return String(str || '')
         .normalize('NFD')
@@ -286,9 +324,20 @@
         const srsLv = Number(item.srsLevel) || 0;
         let srsBadgeHtml = '';
         if (nextRev > now) {
-          const daysLeft = Math.max(1, Math.ceil((nextRev - now) / (24 * 60 * 60 * 1000)));
-          srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">Ôn sau ${daysLeft} ngày</span>`;
-        } else if (item.learned || srsLv > 0) {
+          const diffMs = nextRev - now;
+          let waitLabel = '';
+          if (diffMs < 60 * 60 * 1000) {
+            const minsLeft = Math.max(1, Math.ceil(diffMs / 60000));
+            waitLabel = `Ôn sau ${minsLeft} phút`;
+          } else if (diffMs < 24 * 60 * 60 * 1000) {
+            const hrsLeft = Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)));
+            waitLabel = `Ôn sau ${hrsLeft} giờ`;
+          } else {
+            const daysLeft = Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+            waitLabel = `Ôn sau ${daysLeft} ngày`;
+          }
+          srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">${waitLabel}</span>`;
+        } else if (item.learned || srsLv > 0 || (Number(item.wrongCount) || 0) > 0) {
           srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800">Đến hạn ôn</span>`;
         }
         return `

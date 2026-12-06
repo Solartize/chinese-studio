@@ -22,49 +22,9 @@
     const DEFAULT_TOPICS = ['Màu sắc', 'Thể thao', 'Trái cây', 'Gia đình', 'Đồ ăn'];
     const POS_OPTIONS = ['Danh từ', 'Động từ', 'Tính từ', 'Trạng từ', 'Đại từ', 'Lượng từ', 'Cụm từ'];
 
-    const STARTER_VOCAB = [
-      { id: 'v1', hanzi: '准备', pinyin: 'zhǔnbèi', meaning: 'chuẩn bị', note: 'Thường dùng: 准备考试 (chuẩn bị thi)' },
-      { id: 'v2', hanzi: '影响', pinyin: 'yǐngxiǎng', meaning: 'ảnh hưởng', note: 'Có thể là danh từ hoặc động từ' },
-      { id: 'v3', hanzi: '环境', pinyin: 'huánjìng', meaning: 'môi trường', note: '保护环境 (bảo vệ môi trường)' },
-      { id: 'v4', hanzi: '决定', pinyin: 'juédìng', meaning: 'quyết định', note: 'Bộ băng 冫 + 定' },
-      { id: 'v5', hanzi: '担心', pinyin: 'dānxīn', meaning: 'lo lắng', note: '别担心 (đừng lo lắng)' },
-      { id: 'v6', hanzi: '比较', pinyin: 'bǐjiào', meaning: 'khá, tương đối; so sánh', note: '比较难 (khá khó)' },
-      { id: 'v7', hanzi: '容易', pinyin: 'róngyì', meaning: 'dễ dàng', note: 'Trái nghĩa với 难' },
-      { id: 'v8', hanzi: '习惯', pinyin: 'xíguàn', meaning: 'thói quen, quen với', note: '好习惯 (thói quen tốt)' },
-      { id: 'v9', hanzi: '发现', pinyin: 'fāxiàn', meaning: 'phát hiện', note: '发现问题 (phát hiện vấn đề)' },
-      { id: 'v10', hanzi: '需要', pinyin: 'xūyào', meaning: 'cần, cần thiết', note: '需要帮助 (cần giúp đỡ)' },
-      { id: 'v11', hanzi: '清楚', pinyin: 'qīngchu', meaning: 'rõ ràng', note: '听清楚 (nghe rõ)' },
-      { id: 'v12', hanzi: '认真', pinyin: 'rènzhēn', meaning: 'chăm chỉ, nghiêm túc', note: '认真学习 (học tập chăm chỉ)' }
-    ];
-
-    const STARTER_GRAMMAR = [
-      {
-        id: 'g1',
-        name: 'Tuy... nhưng...',
-        formula: '虽然...但是...',
-        note: 'Dùng để biểu thị quan hệ chuyển ngoặt giữa hai vế câu.',
-        sentences: [
-          { vi: 'Tuy tiếng Trung hơi khó, nhưng tôi rất thích học.', zh: '虽然中文有点儿难，但是我很喜欢学。' },
-          { vi: 'Tuy hôm nay trời mưa, nhưng anh ấy vẫn đi làm.', zh: '虽然今天下雨了，但是他还是去上班。' },
-          { vi: 'Tuy cái áo này hơi đắt, nhưng chất lượng rất tốt.', zh: '虽然这件衣服有点儿贵，但是质量很好。' },
-          { vi: 'Tuy tôi rất bận, nhưng mỗi ngày đều ôn Hán tự.', zh: '虽然我很忙，但是我每天都复习汉字。' },
-          { vi: 'Tuy nhà hàng đó nhỏ, nhưng đồ ăn rất ngon.', zh: '虽然那家饭馆很小，但是菜很好吃。' }
-        ]
-      },
-      {
-        id: 'g2',
-        name: 'Càng... càng...',
-        formula: '越 A 越 B',
-        note: 'Biểu thị mức độ của B thay đổi theo mức độ của A (A và B thường là động từ hoặc tính từ).',
-        sentences: [
-          { vi: 'Trời càng mưa càng to.', zh: '雨越下越大。' },
-          { vi: 'Cô ấy càng nói càng vui.', zh: '她越说越高兴。' },
-          { vi: 'Hán tự càng viết càng đẹp.', zh: '汉字越写越好看。' },
-          { vi: 'Tôi càng học tiếng Trung càng thấy thú vị.', zh: '我越学中文越觉得有意思。' },
-          { vi: 'Gần đây thời tiết càng ngày càng lạnh.', zh: '最近天气越来越冷了。' }
-        ]
-      }
-    ];
+    // Starter datasets are loaded asynchronously from ./data/vocab.json and ./data/grammar.json
+    let STARTER_VOCAB = [];
+    let STARTER_GRAMMAR = [];
 
     // =========================================================================
     // 2. APPLICATION STATE
@@ -206,22 +166,44 @@
         note: String(item?.note || '').trim(),
         correctStreak: Number(item?.correctStreak) || 0,
         wrongCount: Math.max(0, Number(item?.wrongCount) || 0),
-        srsLevel: Math.max(0, Number(item?.srsLevel) || 0),
+        srsLevel: Math.max(0, Number(item?.repetitions ?? item?.srsLevel) || 0),
+        repetitions: Math.max(0, Number(item?.repetitions ?? item?.srsLevel) || 0),
+        interval: Math.max(0, Number(item?.interval ?? item?.intervalDays) || 0),
+        easeFactor: Math.max(1.3, Number(item?.easeFactor) || 2.5),
         nextReview: item?.nextReview ? Number(item.nextReview) : 0
       };
     }
 
-    function loadData() {
+    async function loadData() {
+      const loadStarterVocab = async () => {
+        if (STARTER_VOCAB.length === 0 && typeof fetchStarterVocabData === 'function') {
+          STARTER_VOCAB = await fetchStarterVocabData();
+        }
+        return STARTER_VOCAB;
+      };
+      const loadStarterGrammar = async () => {
+        if (STARTER_GRAMMAR.length === 0 && typeof fetchStarterGrammarData === 'function') {
+          STARTER_GRAMMAR = await fetchStarterGrammarData();
+        }
+        return STARTER_GRAMMAR;
+      };
+
       try {
         const rawVocab = localStorage.getItem(STORAGE_KEY_VOCAB);
         const rawGrammar = localStorage.getItem(STORAGE_KEY_GRAMMAR);
         const rawTopics = localStorage.getItem(STORAGE_KEY_TOPICS);
 
-        const parsedVocab = rawVocab ? JSON.parse(rawVocab) : [...STARTER_VOCAB];
-        state.vocab = Array.isArray(parsedVocab) ? parsedVocab.map(normalizeVocabItem) : [...STARTER_VOCAB];
+        let parsedVocab = rawVocab ? JSON.parse(rawVocab) : null;
+        if (!Array.isArray(parsedVocab)) {
+          parsedVocab = [...(await loadStarterVocab())];
+        }
+        state.vocab = parsedVocab.map(normalizeVocabItem);
 
-        const parsedGrammar = rawGrammar ? JSON.parse(rawGrammar) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
-        state.grammar = Array.isArray(parsedGrammar) ? parsedGrammar.map(normalizeGrammarItem) : JSON.parse(JSON.stringify(STARTER_GRAMMAR));
+        let parsedGrammar = rawGrammar ? JSON.parse(rawGrammar) : null;
+        if (!Array.isArray(parsedGrammar)) {
+          parsedGrammar = JSON.parse(JSON.stringify(await loadStarterGrammar()));
+        }
+        state.grammar = parsedGrammar.map(normalizeGrammarItem);
 
         const parsedTopics = rawTopics ? JSON.parse(rawTopics) : [...DEFAULT_TOPICS];
         state.topics = (Array.isArray(parsedTopics) ? parsedTopics : [...DEFAULT_TOPICS])
@@ -248,8 +230,10 @@
           };
           localStorage.setItem(`hanzi_studio_corrupt_backup_${ts}`, JSON.stringify(corruptDump));
         } catch (_) {}
-        state.vocab = [...STARTER_VOCAB];
-        state.grammar = JSON.parse(JSON.stringify(STARTER_GRAMMAR));
+        const fallbackVocab = await loadStarterVocab();
+        const fallbackGrammar = await loadStarterGrammar();
+        state.vocab = fallbackVocab.map(normalizeVocabItem);
+        state.grammar = JSON.parse(JSON.stringify(fallbackGrammar)).map(normalizeGrammarItem);
         state.topics = [...DEFAULT_TOPICS];
         setTimeout(() => {
           if (typeof showToast === 'function') {
@@ -744,6 +728,9 @@
                     lesson: norm.lesson || ex.lesson,
                     learned: Boolean(ex.learned) || Boolean(norm.learned),
                     srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(norm.srsLevel) || 0),
+                    repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(norm.repetitions ?? norm.srsLevel) || 0),
+                    interval: Math.max(Number(ex.interval) || 0, Number(norm.interval) || 0),
+                    easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(norm.easeFactor) || 2.5),
                     correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(norm.correctStreak) || 0),
                     nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
                     wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0)
@@ -1085,6 +1072,9 @@
                   id: ex.id,
                   learned: Boolean(ex.learned) || Boolean(normalizedVocab.learned),
                   srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(normalizedVocab.srsLevel) || 0),
+                  repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(normalizedVocab.repetitions ?? normalizedVocab.srsLevel) || 0),
+                  interval: Math.max(Number(ex.interval) || 0, Number(normalizedVocab.interval) || 0),
+                  easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(normalizedVocab.easeFactor) || 2.5),
                   correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(normalizedVocab.correctStreak) || 0),
                   nextReview: Math.max(Number(ex.nextReview) || 0, Number(normalizedVocab.nextReview) || 0),
                   wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(normalizedVocab.wrongCount) || 0)
