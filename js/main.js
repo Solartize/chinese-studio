@@ -853,7 +853,7 @@
           }
           return;
         }
-        if (!state.quiz.answered && (state.quizFormat === 'choice' || state.quizFormat === 'cloze') && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
+        if (!state.quiz.answered && state.quizFormat === 'choice' && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
           const idx = parseInt(e.key, 10) - 1;
           if (idx < state.quiz.options.length) selectQuizOption(idx);
         } else if (state.quiz.answered && e.key === 'Enter') {
