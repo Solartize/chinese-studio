@@ -321,7 +321,7 @@
         const isChecked = state.selectedVocabIds.has(item.id);
         const now = Date.now();
         const nextRev = Number(item.nextReview) || 0;
-        const srsLv = Number(item.srsLevel) || 0;
+        const reps = Number(item.repetitions) || 0;
         let srsBadgeHtml = '';
         if (nextRev > now) {
           const diffMs = nextRev - now;
@@ -337,7 +337,7 @@
             waitLabel = `Ôn sau ${daysLeft} ngày`;
           }
           srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">${waitLabel}</span>`;
-        } else if (item.learned || srsLv > 0 || (Number(item.wrongCount) || 0) > 0) {
+        } else if (item.learned || reps > 0 || (Number(item.wrongCount) || 0) > 0) {
           srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800">Đến hạn ôn</span>`;
         }
         return `
@@ -404,6 +404,86 @@
       }
     }
 
+    function renderVocabExamplesEditor(examples = []) {
+      const container = document.getElementById('vocab-examples-editor');
+      if (!container) return;
+      const list = Array.isArray(examples) ? examples : [];
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 italic">Chưa có câu ví dụ nào. Bấm "+ Thêm ví dụ" để thêm câu mẫu cho Cloze Test & Nghe chép.</p>`;
+        return;
+      }
+      container.innerHTML = list.map((ex, idx) => `
+        <div data-vocab-ex-row class="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 items-center">
+          <input type="text" data-ex-field="zh" value="${escapeHtml(ex.zh || '')}" placeholder="Câu tiếng Trung (VD: 我正在准备考试。)" class="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-hanzi text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <input type="text" data-ex-field="pinyin" value="${escapeHtml(ex.pinyin || '')}" placeholder="Pinyin (tùy chọn)" class="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <input type="text" data-ex-field="vi" value="${escapeHtml(ex.vi || '')}" placeholder="Nghĩa tiếng Việt" class="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <div class="sm:col-span-1 flex justify-end">
+            <button type="button" onclick="removeVocabExampleRow(${idx})" title="Xóa ví dụ" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+      window.lucide?.createIcons({ root: container });
+    }
+
+    function readVocabExamplesFromForm() {
+      const rows = document.querySelectorAll('#vocab-examples-editor [data-vocab-ex-row]');
+      const out = [];
+      rows.forEach(row => {
+        const zh = (row.querySelector('[data-ex-field="zh"]')?.value || '').trim();
+        let pinyin = (row.querySelector('[data-ex-field="pinyin"]')?.value || '').trim();
+        const vi = (row.querySelector('[data-ex-field="vi"]')?.value || '').trim();
+        if (pinyin && typeof convertNumberedPinyinToToneMarks === 'function') {
+          pinyin = convertNumberedPinyinToToneMarks(pinyin);
+        }
+        if (zh) out.push({ zh, pinyin, vi });
+      });
+      return out;
+    }
+
+    function addVocabExampleRow() {
+      const current = readVocabExamplesFromForm();
+      current.push({ zh: '', pinyin: '', vi: '' });
+      renderVocabExamplesEditor(current);
+      const rows = document.querySelectorAll('#vocab-examples-editor [data-vocab-ex-row]');
+      rows[rows.length - 1]?.querySelector('[data-ex-field="zh"]')?.focus();
+    }
+
+    window.removeVocabExampleRow = function(idx) {
+      const current = readVocabExamplesFromForm();
+      current.splice(idx, 1);
+      renderVocabExamplesEditor(current);
+    };
+
+    function renderDetailSavedExamples(item) {
+      const box = document.getElementById('detail-saved-examples-box');
+      if (!box || !item) return;
+      const list = Array.isArray(item.examples) ? item.examples : [];
+      if (list.length === 0) {
+        box.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 italic">Chưa có câu ví dụ đã lưu.</p>`;
+        return;
+      }
+      box.innerHTML = list.map((ex, idx) => `
+        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-hanzi text-sm font-semibold text-slate-900 dark:text-white leading-snug">${escapeHtml(ex.zh)}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-speak-text="${escapeHtml(ex.zh)}" title="Nghe câu ví dụ" class="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" data-delete-detail-ex="${idx}" title="Xóa câu ví dụ này" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+          ${ex.pinyin ? `<div class="text-blue-600 dark:text-blue-400">${renderColoredPinyin(ex.pinyin)}</div>` : ''}
+          ${ex.vi ? `<div class="text-slate-600 dark:text-slate-300">${escapeHtml(ex.vi)}</div>` : ''}
+        </div>
+      `).join('');
+      window.lucide?.createIcons({ root: box });
+    }
+
     function handleVocabSubmit(e) {
       e.preventDefault();
       const id = document.getElementById('vocab-edit-id').value;
@@ -421,12 +501,13 @@
         return;
       }
 
+      const examples = readVocabExamplesFromForm();
       ensureTopicExists(topic);
 
       if (id) {
         const idx = state.vocab.findIndex(v => v.id === id);
         if (idx !== -1) {
-          state.vocab[idx] = { ...state.vocab[idx], hanzi, pinyin, meaning, pos, slot: pos, topic, hsk, lesson, note };
+          state.vocab[idx] = normalizeVocabItem({ ...state.vocab[idx], hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples });
           showToast('Đã cập nhật Hán tự.', 'success');
         }
         resetVocabForm();
@@ -438,18 +519,18 @@
             `Từ "${hanzi}" đã có trong kho từ. Bạn có muốn cập nhật đè thông tin mới vào mục cũ (giữ nguyên lịch sử SRS và số lần sai)?`,
             () => {
               const prev = state.vocab[existingIdx];
-              state.vocab[existingIdx] = {
+              state.vocab[existingIdx] = normalizeVocabItem({
                 ...prev,
                 hanzi,
                 pinyin: pinyin || prev.pinyin,
                 meaning,
                 pos: pos || prev.pos,
-                slot: pos || prev.slot,
                 topic: topic || prev.topic,
                 hsk: hsk || prev.hsk,
                 lesson: lesson || prev.lesson,
-                note: note || prev.note
-              };
+                note: note || prev.note,
+                examples: examples.length > 0 ? examples : (prev.examples || [])
+              });
               saveVocab();
               renderLessonSelects();
               renderVocabList();
@@ -459,13 +540,14 @@
               document.getElementById('vocab-meaning').value = '';
               document.getElementById('vocab-pos').value = '';
               document.getElementById('vocab-note').value = '';
+              renderVocabExamplesEditor([]);
               document.getElementById('vocab-hanzi').focus();
               showToast(`Đã cập nhật đè thông tin cho "${hanzi}"!`, 'success');
             }
           );
           return;
         }
-        state.vocab.unshift(normalizeVocabItem({ id: generateId('v'), hanzi, pinyin, meaning, pos, slot: pos, topic, hsk, lesson, note }));
+        state.vocab.unshift(normalizeVocabItem({ id: generateId('v'), hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples }));
         markVocabAddedForBackup(1);
         showToast(`Đã thêm "${hanzi}" vào kho từ vựng.`, 'success');
         document.getElementById('vocab-hanzi').value = '';
@@ -473,6 +555,7 @@
         document.getElementById('vocab-meaning').value = '';
         document.getElementById('vocab-pos').value = '';
         document.getElementById('vocab-note').value = '';
+        renderVocabExamplesEditor([]);
         document.getElementById('vocab-hanzi').focus();
       }
 
@@ -489,11 +572,12 @@
       document.getElementById('vocab-hanzi').value = item.hanzi;
       document.getElementById('vocab-pinyin').value = item.pinyin || '';
       document.getElementById('vocab-meaning').value = item.meaning;
-      document.getElementById('vocab-pos').value = normalizePosLabel(item.pos || item.slot || '');
+      document.getElementById('vocab-pos').value = normalizePosLabel(item.pos || '');
       document.getElementById('vocab-topic').value = item.topic || '';
       document.getElementById('vocab-hsk').value = normalizeHskValue(item.hsk || '');
       document.getElementById('vocab-lesson').value = normalizeLessonValue(item.lesson || '');
       document.getElementById('vocab-note').value = item.note || '';
+      renderVocabExamplesEditor(item.examples || []);
       document.getElementById('vocab-form-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-amber-500"></i><span>Đang sửa Hán tự</span>`;
       document.getElementById('btn-vocab-submit').innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Cập nhật</span>`;
       document.getElementById('btn-vocab-cancel-edit').classList.remove('hidden');
@@ -504,6 +588,7 @@
     function resetVocabForm() {
       document.getElementById('form-vocab').reset();
       document.getElementById('vocab-edit-id').value = '';
+      renderVocabExamplesEditor([]);
       document.getElementById('vocab-form-title').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i><span>Thêm Hán tự khó nhớ</span>`;
       document.getElementById('btn-vocab-submit').innerHTML = `<i data-lucide="save" class="w-4 h-4"></i><span>Lưu vào kho từ</span>`;
       document.getElementById('btn-vocab-cancel-edit').classList.add('hidden');
@@ -729,16 +814,17 @@
       } else {
         noteEl.classList.add('hidden');
       }
+      renderDetailSavedExamples(item);
 
       const nextRev = Number(item.nextReview) || 0;
-      const srsLv = Number(item.srsLevel) || 0;
+      const reps = Number(item.repetitions) || 0;
       const wrongCnt = Number(item.wrongCount) || 0;
       let nextStr = 'Chưa có lịch';
       if (nextRev > 0) {
         nextStr = nextRev <= Date.now() ? 'Đến hạn hôm nay' : new Date(nextRev).toLocaleDateString('vi-VN');
       }
       document.getElementById('detail-srs-info').innerHTML = `
-        <span>Cấp SRS: <strong>${srsLv}</strong> • Ôn tiếp: <strong>${escapeHtml(nextStr)}</strong></span>
+        <span>Cấp SRS: <strong>${reps}</strong> • Ôn tiếp: <strong>${escapeHtml(nextStr)}</strong></span>
         <span>Số lần sai: <strong class="${wrongCnt > 0 ? 'text-rose-600 dark:text-rose-400' : ''}">${wrongCnt}</strong></span>
       `;
 
@@ -1026,6 +1112,100 @@
       } else {
         showToast(`Tất cả ${skipped} từ hợp lệ đều đã có sẵn trong kho hiện tại.`, 'info');
       }
+    }
+
+    function printSelectedVocabMiZiGe() {
+      const selected = state.vocab.filter(v => state.selectedVocabIds.has(v.id));
+      if (selected.length === 0) {
+        showToast('Hãy chọn ít nhất 1 từ vựng để in phiếu tập viết ô chữ Mễ.', 'info');
+        return;
+      }
+
+      const rowsHtml = selected.map((item, idx) => {
+        const chars = Array.from(String(item.hanzi || '').trim()).filter(ch => /[\u4e00-\u9fff]/.test(ch));
+        const charRows = (chars.length > 0 ? chars : [item.hanzi || '?']).map(ch => `
+          <div class="mz-grid-row">
+            <div class="mz-cell mz-sample">${escapeHtml(ch)}</div>
+            <div class="mz-cell mz-trace">${escapeHtml(ch)}</div>
+            <div class="mz-cell mz-trace">${escapeHtml(ch)}</div>
+            <div class="mz-cell mz-trace">${escapeHtml(ch)}</div>
+            <div class="mz-cell"></div>
+            <div class="mz-cell"></div>
+            <div class="mz-cell"></div>
+            <div class="mz-cell"></div>
+            <div class="mz-cell"></div>
+            <div class="mz-cell"></div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="mz-word-block">
+            <div class="mz-word-meta">
+              <span class="mz-idx">${idx + 1}.</span>
+              <span class="mz-hanzi">${escapeHtml(item.hanzi)}</span>
+              ${item.pinyin ? `<span class="mz-pinyin">${escapeHtml(item.pinyin)}</span>` : ''}
+              <span class="mz-meaning">— ${escapeHtml(item.meaning || '')}</span>
+            </div>
+            ${charRows}
+          </div>
+        `;
+      }).join('');
+
+      const htmlDoc = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Phiếu Luyện Viết Hán Tự (Ô chữ Mễ) — ${selected.length} từ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; color: #0f172a; margin: 0; padding: 20px; background: #fff; }
+    .mz-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 16px; }
+    .mz-header h1 { font-size: 18px; margin: 0; }
+    .mz-header span { font-size: 12px; color: #475569; }
+    .mz-word-block { margin-bottom: 14px; page-break-inside: avoid; }
+    .mz-word-meta { font-size: 13px; margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+    .mz-idx { font-weight: 700; color: #475569; }
+    .mz-hanzi { font-family: 'Noto Sans SC', serif; font-size: 16px; font-weight: 700; }
+    .mz-pinyin { color: #2563eb; font-weight: 600; }
+    .mz-meaning { color: #334155; }
+    .mz-grid-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 6px; }
+    .mz-cell {
+      position: relative; aspect-ratio: 1 / 1; border: 1.5px solid #dc2626;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Noto Sans SC', serif; font-size: 30px; line-height: 1;
+      background-image:
+        linear-gradient(to right, transparent calc(50% - 0.5px), #fca5a5 calc(50% - 0.5px), #fca5a5 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+        linear-gradient(to bottom, transparent calc(50% - 0.5px), #fca5a5 calc(50% - 0.5px), #fca5a5 calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+        linear-gradient(45deg, transparent calc(50% - 0.5px), #fecaca calc(50% - 0.5px), #fecaca calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+        linear-gradient(-45deg, transparent calc(50% - 0.5px), #fecaca calc(50% - 0.5px), #fecaca calc(50% + 0.5px), transparent calc(50% + 0.5px));
+    }
+    .mz-sample { color: #0f172a; font-weight: 700; background-color: #f8fafc; }
+    .mz-trace { color: rgba(15, 23, 42, 0.22); font-weight: 400; }
+    @media print {
+      body { padding: 8mm; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="mz-header">
+    <h1>Phiếu Luyện Viết Hán Tự — Ô chữ Mễ (MiZiGe)</h1>
+    <span>Bộ ${selected.length} từ • Hán Tự &amp; Ngữ Pháp Studio</span>
+  </div>
+  ${rowsHtml}
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };<\/script>
+</body>
+</html>`;
+
+      const win = window.open('', '_blank', 'width=960,height=760');
+      if (!win) {
+        showToast('Trình duyệt đã chặn cửa sổ bật lên (pop-up). Hãy cho phép pop-up để in phiếu tập viết!', 'error');
+        return;
+      }
+      win.document.open();
+      win.document.write(htmlDoc);
+      win.document.close();
     }
 
     // =========================================================================

@@ -90,7 +90,7 @@
 
     function isVocabDueForSrs(v, now = Date.now()) {
       if (!v) return false;
-      const reps = Number(v.repetitions ?? v.srsLevel) || 0;
+      const reps = Number(v.repetitions) || 0;
       const wrong = Number(v.wrongCount) || 0;
       const nextRev = Number(v.nextReview) || 0;
       const hasHistory = Boolean(v.learned) || reps > 0 || wrong > 0 || nextRev > 0;
@@ -127,7 +127,7 @@
       const tomorrowEndTs = endOfTomorrow.getTime();
       const tomorrowTotal = filtered.filter(v => {
         const nextRev = Number(v.nextReview) || 0;
-        return (v.learned || (Number(v.repetitions ?? v.srsLevel) || 0) > 0 || nextRev > 0) && nextRev > now && nextRev <= tomorrowEndTs;
+        return (v.learned || (Number(v.repetitions) || 0) > 0 || nextRev > 0) && nextRev > now && nextRev <= tomorrowEndTs;
       }).length;
       if (tomorrowEl) tomorrowEl.textContent = String(tomorrowTotal);
       if (homeUpcomingEl) {
@@ -187,13 +187,13 @@
       if (target.learned) {
         target.wrongCount = 0;
         vocabItem.wrongCount = 0;
-        target.srsLevel = Math.max(2, Number(target.srsLevel) || 0);
-        vocabItem.srsLevel = target.srsLevel;
+        target.repetitions = Math.max(2, Number(target.repetitions) || 0);
+        vocabItem.repetitions = target.repetitions;
         target.nextReview = Date.now() + 3 * 24 * 60 * 60 * 1000;
         vocabItem.nextReview = target.nextReview;
       } else {
-        target.srsLevel = 0;
-        vocabItem.srsLevel = 0;
+        target.repetitions = 0;
+        vocabItem.repetitions = 0;
         target.nextReview = Date.now();
         vocabItem.nextReview = target.nextReview;
       }
@@ -364,15 +364,13 @@
         ? ratingOrBool
         : (ratingOrBool ? 'quiz_pass' : 'again');
 
-      const prevReps = Math.max(0, Number(target.repetitions ?? target.srsLevel) || 0);
+      const prevReps = Math.max(0, Number(target.repetitions) || 0);
       const prevInterval = Math.max(0, Number(target.interval) || 0);
       let easeFactor = Math.max(1.3, Number(target.easeFactor) || 2.5);
 
       if (rating === 'again') {
         target.correctStreak = 0;
-        target.streak = 0;
         target.repetitions = 0;
-        target.srsLevel = 0;
         target.interval = 1;
         target.easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
         target.nextReview = Date.now() + SRS_FAIL_RETRY_MS;
@@ -381,28 +379,24 @@
         let days = 1;
         let nextReps = prevReps + 1;
         if (rating === 'hard') {
-          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 1;
-          target.streak = target.correctStreak;
+          target.correctStreak = (Number(target.correctStreak) || 0) + 1;
           nextReps = Math.max(1, prevReps + 1);
           easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
           days = prevInterval > 0 ? Math.max(1, Math.round(prevInterval * 1.2)) : 1;
         } else if (rating === 'easy') {
-          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 2;
-          target.streak = target.correctStreak;
+          target.correctStreak = (Number(target.correctStreak) || 0) + 2;
           nextReps = prevReps + 2;
           easeFactor = Math.min(3.0, Number((easeFactor + 0.15).toFixed(2)));
           days = nextReps <= 2 ? 7 : Math.max(7, Math.round((prevInterval || 2) * 2 * 1.3));
         } else {
           // 'good' or standard 'quiz_pass': giãn interval theo cấp số nhân (1 -> 2 -> 4 -> 8 -> 16... ngày)
-          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 1;
-          target.streak = target.correctStreak;
+          target.correctStreak = (Number(target.correctStreak) || 0) + 1;
           nextReps = prevReps + 1;
           if (nextReps === 1) days = 1;
           else days = Math.max(2, Math.round((prevInterval || 1) * 2));
           easeFactor = Math.min(3.0, Number((easeFactor + 0.05).toFixed(2)));
         }
         target.repetitions = nextReps;
-        target.srsLevel = nextReps;
         target.interval = days;
         target.easeFactor = easeFactor;
         target.nextReview = Date.now() + days * 24 * 60 * 60 * 1000;
@@ -410,7 +404,7 @@
         if ((Number(target.wrongCount) || 0) > 0) {
           target.wrongCount = Math.max(0, (Number(target.wrongCount) || 0) - 1);
         }
-        if (state.autoMarkLearned && (target.streak >= 2 || target.repetitions >= 2) && !target.learned) {
+        if (state.autoMarkLearned && (target.correctStreak >= 2 || target.repetitions >= 2) && !target.learned) {
           target.learned = true;
           target.wrongCount = 0;
           showToast(`Đã tự động đánh dấu "${target.hanzi}" là Đã học!`, 'success');
@@ -418,8 +412,6 @@
       }
 
       vocabItem.correctStreak = target.correctStreak;
-      vocabItem.streak = target.streak;
-      vocabItem.srsLevel = target.srsLevel;
       vocabItem.repetitions = target.repetitions;
       vocabItem.interval = target.interval;
       vocabItem.easeFactor = target.easeFactor;
@@ -776,7 +768,7 @@
       const audioPromptBtn = document.getElementById('btn-quiz-audio-prompt');
       const speakBtn = document.getElementById('btn-quiz-speak');
       const isCloze = state.quizFormat === 'cloze';
-      const useTyping = !isCloze && (state.quizFormat === 'typing' || state.vocab.length < 4);
+      const useTyping = state.quizFormat === 'typing' || state.vocab.length < 4;
 
       if (isCloze) {
         if (audioPromptBtn) audioPromptBtn.classList.add('hidden');
@@ -1038,7 +1030,11 @@
       const userNormVi = rawVal.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
       const meanings = splitNormalizedMeanings(q.meaning);
 
-      if (state.quizDirection === 'vi-zh') {
+      if (state.quizFormat === 'cloze') {
+        const uPy = normalizePinyinNoTone(rawVal);
+        const tPy = normalizePinyinNoTone(q.pinyin || '');
+        isCorrect = (normInputZh.length > 0 && normInputZh === normTargetZh) || (uPy.length > 0 && tPy.length > 0 && uPy === tPy);
+      } else if (state.quizDirection === 'vi-zh') {
         isCorrect = normInputZh.length > 0 && normInputZh === normTargetZh;
       } else if (state.quizDirection === 'zh-pinyin') {
         const userPy = convertNumberedPinyinToToneMarks(rawVal).toLowerCase().replace(/\s+/g, '');
@@ -1064,7 +1060,6 @@
           targetId: targetVocab.id,
           snapshot: {
             correctStreak: targetVocab.correctStreak,
-            srsLevel: targetVocab.srsLevel,
             repetitions: targetVocab.repetitions,
             interval: targetVocab.interval,
             easeFactor: targetVocab.easeFactor,
@@ -1102,7 +1097,6 @@
       const target = state.vocab.find(v => v.id === ov.targetId) || state.vocab.find(v => v.hanzi === ov.question.hanzi);
       if (target && ov.snapshot) {
         target.correctStreak = ov.snapshot.correctStreak;
-        target.srsLevel = ov.snapshot.srsLevel;
         target.repetitions = ov.snapshot.repetitions;
         target.interval = ov.snapshot.interval;
         target.easeFactor = ov.snapshot.easeFactor;
@@ -1416,8 +1410,14 @@ const dictState = {
 
 function extractChineseExampleForDictation(item) {
   if (!item) return { text: '', isExample: false };
+  if (Array.isArray(item.examples) && item.examples.length > 0) {
+    const firstZh = String(item.examples[0]?.zh || '').trim();
+    if (firstZh) {
+      return { text: firstZh, isExample: true };
+    }
+  }
   const note = String(item.note || '');
-  // Tìm cụm chữ Hán dài hơn từ gốc trong ghi chú (VD: "Thường dùng: 准备考试 (chuẩn bị thi)")
+  // Fallback: tìm cụm chữ Hán dài hơn từ gốc trong ghi chú (VD: "Thường dùng: 准备考试 (chuẩn bị thi)")
   const matches = note.match(/[\u4e00-\u9fff][\u4e00-\u9fff，。！？、\s]{1,}/g);
   if (matches && matches.length > 0) {
     const cleanTarget = String(item.hanzi || '').trim();

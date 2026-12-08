@@ -283,7 +283,7 @@ function startHandwritingMode(customList = null, preserveOrder = false, mode = n
   } else if (hwMode === 'srs') {
     const now = Date.now();
     list = getFilteredVocab()
-      .filter(v => (v.learned || (Number(v.srsLevel) || 0) > 0) && (Number(v.nextReview) || 0) <= now)
+      .filter(v => (v.learned || (Number(v.repetitions) || 0) > 0) && (Number(v.nextReview) || 0) <= now)
       .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
     shouldPreserveOrder = true;
   } else {

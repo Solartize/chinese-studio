@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `hanzi-studio-static-${CACHE_VERSION}`;
 const DATA_CACHE_NAME = `hanzi-studio-data-${CACHE_VERSION}`;
 const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './js/quiz.js',
   './js/handwriting.js',
   './js/grammar.js',
+  './js/modals.js',
   './js/main.js'
 ];
 

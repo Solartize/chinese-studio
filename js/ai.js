@@ -701,7 +701,6 @@ Trả về JSON array, mỗi phần tử gồm:
             meaning: item.meaning || prev.meaning,
             pinyin: item.pinyin || prev.pinyin,
             pos: item.pos || prev.pos,
-            slot: item.slot || prev.slot,
             hsk: item.hsk || prev.hsk,
             note: item.note || prev.note
           };
@@ -777,7 +776,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
             ${ex.pinyin ? `<div class="text-blue-600 dark:text-blue-400">${escapeHtml(ex.pinyin)}</div>` : ''}
             <div class="text-slate-600 dark:text-slate-300">${escapeHtml(ex.vi)}</div>
             <button type="button" data-save-detail-ex="${idx}" class="mt-1 px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[11px] font-medium transition">
-              + Lưu ví dụ vào ghi chú
+              + Lưu ví dụ
             </button>
           </div>
         `).join('');
@@ -791,6 +790,89 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
       }
     }
 
+
+    async function generateBatchExamplesWithAI(triggerBtnId = 'btn-vocab-ai-batch-examples') {
+      if (state.vocab.length === 0) {
+        showToast('Kho từ vựng đang trống.', 'info');
+        return;
+      }
+      const key = getApiKey();
+      if (!key) {
+        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+        return;
+      }
+
+      const selectedList = state.selectedVocabIds.size > 0
+        ? state.vocab.filter(v => state.selectedVocabIds.has(v.id))
+        : state.vocab;
+      const missingPool = selectedList.filter(v => !Array.isArray(v.examples) || v.examples.length === 0);
+      const targets = missingPool.slice(0, 10);
+
+      if (targets.length === 0) {
+        showToast(
+          state.selectedVocabIds.size > 0
+            ? 'Tất cả các từ bạn đang chọn đều đã có câu ví dụ!'
+            : 'Tất cả từ vựng trong kho đều đã có câu ví dụ!',
+          'info'
+        );
+        return;
+      }
+
+      const btn = document.getElementById(triggerBtnId);
+      const origHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang tạo (${targets.length} từ)...</span>`;
+        window.lucide?.createIcons({ root: btn });
+      }
+
+      try {
+        const listStr = targets.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
+        const systemPrompt = 'Bạn là giáo viên tiếng Trung chuyên luyện HSK. Chỉ trả về đúng 1 JSON array hợp lệ, không markdown, không giải thích ngoài JSON.';
+        const userPrompt = `Với mỗi từ vựng tiếng Trung sau đây, hãy tạo đúng 1 câu ví dụ ngắn gọn, tự nhiên trình độ HSK 2-3 có chứa chính xác từ đó: ${listStr}.
+Trả về JSON array với đúng cấu trúc:
+[
+  { "hanzi": "từ gốc chính xác", "zh": "Câu ví dụ tiếng Trung", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt" }
+]`;
+
+        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 25000);
+        if (!Array.isArray(raw) || raw.length === 0) {
+          throw new Error('AI không trả về danh sách câu ví dụ hợp lệ.');
+        }
+
+        let updatedCount = 0;
+        raw.forEach(entry => {
+          const h = String(entry?.hanzi || '').trim();
+          const zh = String(entry?.zh || '').trim();
+          const pinyin = String(entry?.pinyin || '').trim();
+          const vi = String(entry?.vi || '').trim();
+          if (!zh) return;
+          const target = targets.find(t => t.hanzi === h) || targets.find(t => zh.includes(t.hanzi));
+          if (!target) return;
+          if (!Array.isArray(target.examples)) target.examples = [];
+          if (!target.examples.some(ex => ex.zh === zh)) {
+            target.examples.push({ zh, pinyin, vi });
+            updatedCount++;
+          }
+        });
+
+        if (updatedCount > 0) {
+          saveVocab();
+          renderVocabList();
+          showToast(`Đã bổ sung câu ví dụ AI cho ${updatedCount} từ vựng!`, 'success');
+        } else {
+          showToast('Không có câu ví dụ mới nào được thêm.', 'info');
+        }
+      } catch (err) {
+        showToast(`Lỗi AI tạo ví dụ hàng loạt: ${err.message || 'Không thể kết nối OpenRouter'}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+          window.lucide?.createIcons({ root: btn });
+        }
+      }
+    }
 
     let detailAiEtymology = null;
     let activeSpeechRec = null;
@@ -1291,8 +1373,8 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
           learned: false,
           correctCount: 0,
           wrongCount: 0,
-          srsLevel: 0,
-          intervalDays: 0,
+          repetitions: 0,
+          interval: 0,
           nextReview: 0,
           createdAt: Date.now()
         });
@@ -1310,8 +1392,8 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
           note: g.note || '',
           sentences: g.sentences || [],
           learned: false,
-          srsLevel: 0,
-          intervalDays: 0,
+          repetitions: 0,
+          interval: 0,
           nextReviewAt: 0,
           lastReviewedAt: 0,
           createdAt: Date.now()

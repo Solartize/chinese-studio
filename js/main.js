@@ -499,7 +499,7 @@
           if (state.selectedVocabIds.has(v.id)) {
             v.learned = true;
             v.wrongCount = 0;
-            v.srsLevel = Math.max(2, Number(v.srsLevel) || 0);
+            v.repetitions = Math.max(2, Number(v.repetitions) || 0);
             v.nextReview = nextReviewTs;
             updated++;
           }
@@ -678,6 +678,43 @@
         });
       });
       document.getElementById('btn-ai-weak-reading')?.addEventListener('click', generateAIWeakWordsReading);
+      document.getElementById('btn-bulk-print-mizige')?.addEventListener('click', printSelectedVocabMiZiGe);
+      document.getElementById('btn-toggle-vocab-stats-detail')?.addEventListener('click', () => {
+        const panel = document.getElementById('vocab-stats-detail-panel');
+        const chevron = document.getElementById('icon-vocab-stats-chevron');
+        if (!panel) return;
+        const hidden = panel.classList.toggle('hidden');
+        chevron?.classList.toggle('rotate-180', !hidden);
+      });
+      document.getElementById('vocab-progress-card')?.addEventListener('click', (e) => {
+        const hskBtn = e.target.closest('[data-stats-filter-hsk]');
+        if (hskBtn) {
+          const lvl = hskBtn.getAttribute('data-stats-filter-hsk');
+          const sel = document.getElementById('vocab-filter-hsk');
+          if (sel && lvl) {
+            sel.value = lvl;
+            vocabVisibleLimit = VOCAB_PAGE_SIZE;
+            renderLessonSelects();
+            renderVocabList();
+            document.getElementById('vocab-list')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return;
+        }
+        const topicBtn = e.target.closest('[data-stats-filter-topic]');
+        if (topicBtn) {
+          const topic = topicBtn.getAttribute('data-stats-filter-topic');
+          const inp = document.getElementById('vocab-filter-topic');
+          if (inp && topic) {
+            inp.value = topic;
+            vocabVisibleLimit = VOCAB_PAGE_SIZE;
+            renderVocabList();
+            document.getElementById('vocab-list')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      });
+      document.getElementById('btn-vocab-add-example')?.addEventListener('click', addVocabExampleRow);
+      document.getElementById('btn-vocab-ai-batch-examples')?.addEventListener('click', () => generateBatchExamplesWithAI('btn-vocab-ai-batch-examples'));
+      document.getElementById('btn-toolbar-ai-batch-examples')?.addEventListener('click', () => generateBatchExamplesWithAI('btn-toolbar-ai-batch-examples'));
       document.getElementById('btn-vocab-mini-story')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-mini-story'));
       document.getElementById('btn-quick-json-modal')?.addEventListener('click', openQuickJsonModal);
       document.getElementById('btn-quick-json-close')?.addEventListener('click', closeQuickJsonModal);
@@ -882,7 +919,7 @@
           }
           return;
         }
-        if (!state.quiz.answered && state.quizFormat === 'choice' && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
+        if (!state.quiz.answered && (state.quizFormat === 'choice' || state.quizFormat === 'cloze') && state.vocab.length >= 4 && ['1', '2', '3', '4'].includes(e.key)) {
           const idx = parseInt(e.key, 10) - 1;
           if (idx < state.quiz.options.length) selectQuizOption(idx);
         } else if (state.quiz.answered && e.key === 'Enter') {
@@ -1038,18 +1075,33 @@
           const ex = detailAiExamples[exIdx];
           const target = state.vocab.find(v => v.id === detailCurrentVocabId);
           if (ex && target) {
-            const snippet = `${ex.zh}${ex.vi ? ` (${ex.vi})` : ''}`;
-            target.note = target.note ? `${target.note} | ${snippet}` : snippet;
+            if (!Array.isArray(target.examples)) target.examples = [];
+            const exists = target.examples.some(item => item.zh === ex.zh);
+            if (!exists) {
+              target.examples.push({
+                zh: String(ex.zh || '').trim(),
+                pinyin: String(ex.pinyin || '').trim(),
+                vi: String(ex.vi || '').trim()
+              });
+            }
             saveVocab();
             renderVocabList();
-            const noteEl = document.getElementById('detail-note');
-            if (noteEl) {
-              noteEl.textContent = `Ghi chú: ${target.note}`;
-              noteEl.classList.remove('hidden');
-            }
+            renderDetailSavedExamples(target);
             saveDetailExBtn.disabled = true;
-            saveDetailExBtn.textContent = '✓ Đã lưu vào ghi chú';
-            showToast('Đã lưu câu ví dụ vào ghi chú!', 'success');
+            saveDetailExBtn.textContent = '✓ Đã lưu ví dụ';
+            showToast('Đã lưu câu ví dụ vào từ vựng!', 'success');
+          }
+          return;
+        }
+        const deleteDetailExBtn = e.target.closest('[data-delete-detail-ex]');
+        if (deleteDetailExBtn) {
+          const exIdx = parseInt(deleteDetailExBtn.getAttribute('data-delete-detail-ex'), 10);
+          const target = state.vocab.find(v => v.id === detailCurrentVocabId);
+          if (target && Array.isArray(target.examples) && exIdx >= 0 && exIdx < target.examples.length) {
+            target.examples.splice(exIdx, 1);
+            saveVocab();
+            renderDetailSavedExamples(target);
+            showToast('Đã xóa câu ví dụ.', 'info');
           }
           return;
         }

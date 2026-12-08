@@ -145,6 +145,39 @@
       return cleaned;
     }
 
+    function normalizeVocabExamples(rawExamples, noteText = '') {
+      const cleaned = [];
+      const seenZh = new Set();
+      if (Array.isArray(rawExamples)) {
+        rawExamples.forEach(ex => {
+          const zh = String(ex?.zh || '').trim();
+          if (!zh || seenZh.has(zh)) return;
+          seenZh.add(zh);
+          cleaned.push({
+            zh,
+            pinyin: String(ex?.pinyin || '').trim(),
+            vi: String(ex?.vi || '').trim()
+          });
+        });
+      }
+      if (cleaned.length === 0 && noteText) {
+        // Nhẹ nhàng trích xuất câu ví dụ tiếng Trung kèm nghĩa trong ngoặc từ note cũ (nếu có)
+        const parts = String(noteText).split('|');
+        for (const seg of parts) {
+          const m = seg.match(/([\u4e00-\u9fff][\u4e00-\u9fff，。！？、\s]{2,})\s*[\(（]([^\)）]+)[\)）]/);
+          if (m) {
+            const zh = m[1].replace(/\s+/g, '').trim();
+            const vi = m[2].trim();
+            if (zh.length >= 3 && !seenZh.has(zh)) {
+              seenZh.add(zh);
+              cleaned.push({ zh, pinyin: '', vi });
+            }
+          }
+        }
+      }
+      return cleaned;
+    }
+
     function normalizeVocabItem(item) {
       let pos = normalizePosLabel(item?.pos || item?.slot || '');
       let topic = String(item?.topic || '').trim();
@@ -152,24 +185,35 @@
         topic = '';
         if (!pos) pos = 'Danh từ';
       }
+      const note = String(item?.note || '').trim();
+      const base = { ...item };
+      // Migrate legacy redundant fields once & remove duplicates
+      const repetitions = Math.max(0, Number(item?.repetitions ?? item?.srsLevel) || 0);
+      const interval = Math.max(0, Number(item?.interval ?? item?.intervalDays) || 0);
+      const correctStreak = Number(item?.correctStreak ?? item?.streak) || 0;
+      const examples = normalizeVocabExamples(item?.examples, note);
+
+      delete base.slot;
+      delete base.srsLevel;
+      delete base.intervalDays;
+      delete base.streak;
+
       return {
-        ...item,
+        ...base,
         id: sanitizeId(item?.id, 'v'),
         hanzi: String(item?.hanzi || '').trim(),
         pinyin: String(item?.pinyin || '').trim(),
         meaning: String(item?.meaning || '').trim(),
         pos,
-        slot: pos,
         topic,
         hsk: normalizeHskValue(item?.hsk || ''),
         lesson: normalizeLessonValue(item?.lesson || ''),
-        note: String(item?.note || '').trim(),
-        correctStreak: Number(item?.streak ?? item?.correctStreak) || 0,
-        streak: Number(item?.streak ?? item?.correctStreak) || 0,
+        note,
+        examples,
+        correctStreak,
         wrongCount: Math.max(0, Number(item?.wrongCount) || 0),
-        srsLevel: Math.max(0, Number(item?.repetitions ?? item?.srsLevel) || 0),
-        repetitions: Math.max(0, Number(item?.repetitions ?? item?.srsLevel) || 0),
-        interval: Math.max(0, Number(item?.interval ?? item?.intervalDays) || 0),
+        repetitions,
+        interval,
         easeFactor: Math.max(1.3, Number(item?.easeFactor) || 2.5),
         nextReview: item?.nextReview ? Number(item.nextReview) : 0
       };
@@ -728,13 +772,13 @@
                     hsk: norm.hsk || ex.hsk,
                     lesson: norm.lesson || ex.lesson,
                     learned: Boolean(ex.learned) || Boolean(norm.learned),
-                    srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(norm.srsLevel) || 0),
                     repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(norm.repetitions ?? norm.srsLevel) || 0),
-                    interval: Math.max(Number(ex.interval) || 0, Number(norm.interval) || 0),
+                    interval: Math.max(Number(ex.interval ?? ex.intervalDays) || 0, Number(norm.interval ?? norm.intervalDays) || 0),
                     easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(norm.easeFactor) || 2.5),
-                    correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(norm.correctStreak) || 0),
+                    correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(norm.correctStreak ?? norm.streak) || 0),
                     nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
-                    wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0)
+                    wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0),
+                    examples: normalizeVocabExamples([...(ex.examples || []), ...(norm.examples || [])])
                   };
                 } else {
                   state.vocab.push(norm);
@@ -828,21 +872,85 @@
       textEl.textContent = `Đã thuộc: ${learnedCount} / ${total} từ (${percent}%)`;
       fillEl.style.width = `${percent}%`;
 
-      const hskCounts = {};
+      const hskStats = {};
       ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].forEach(lvl => {
-        hskCounts[lvl] = 0;
+        hskStats[lvl] = { total: 0, learned: 0, wrong: 0 };
       });
+      const topicStats = {};
+
       state.vocab.forEach(v => {
-        if (v.hsk && Object.prototype.hasOwnProperty.call(hskCounts, v.hsk)) {
-          hskCounts[v.hsk]++;
+        const isLearned = Boolean(v.learned);
+        const isWrong = (Number(v.wrongCount) || 0) > 0;
+        if (v.hsk && Object.prototype.hasOwnProperty.call(hskStats, v.hsk)) {
+          hskStats[v.hsk].total++;
+          if (isLearned) hskStats[v.hsk].learned++;
+          if (isWrong) hskStats[v.hsk].wrong++;
+        }
+        const t = String(v.topic || '').trim();
+        if (t) {
+          if (!topicStats[t]) topicStats[t] = { total: 0, learned: 0, wrong: 0 };
+          topicStats[t].total++;
+          if (isLearned) topicStats[t].learned++;
+          if (isWrong) topicStats[t].wrong++;
         }
       });
 
-      const badges = Object.entries(hskCounts)
-        .filter(([, count]) => count > 0)
-        .map(([lvl, count]) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">${escapeHtml(lvl)}: ${count}</span>`);
-
+      const badges = Object.entries(hskStats)
+        .filter(([, st]) => st.total > 0)
+        .map(([lvl, st]) => `<button type="button" data-stats-filter-hsk="${escapeHtml(lvl)}" title="Lọc nhanh ${escapeHtml(lvl)}" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition cursor-pointer">${escapeHtml(lvl)}: ${st.learned}/${st.total}</button>`);
       hskEl.innerHTML = badges.join('');
+
+      const hskGrid = document.getElementById('vocab-stats-hsk-grid');
+      if (hskGrid) {
+        const activeHsk = Object.entries(hskStats).filter(([, st]) => st.total > 0);
+        if (activeHsk.length === 0) {
+          hskGrid.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 col-span-full">Chưa có từ nào được gắn nhãn cấp độ HSK.</p>`;
+        } else {
+          hskGrid.innerHTML = activeHsk.map(([lvl, st]) => {
+            const pct = Math.round((st.learned / st.total) * 100);
+            return `
+              <button type="button" data-stats-filter-hsk="${escapeHtml(lvl)}" class="text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30 border border-slate-200 dark:border-slate-700/80 transition space-y-1.5 cursor-pointer">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">${escapeHtml(lvl)}</span>
+                  <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">${pct}% (${st.learned}/${st.total})</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded-full" style="width:${pct}%"></div>
+                </div>
+                <div class="text-[11px] ${st.wrong > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500'}">
+                  ${st.wrong > 0 ? `Hay sai: ${st.wrong} từ` : 'Chưa có từ hay sai'}
+                </div>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+
+      const topicGrid = document.getElementById('vocab-stats-topic-grid');
+      if (topicGrid) {
+        const activeTopics = Object.entries(topicStats).sort((a, b) => b[1].wrong - a[1].wrong || b[1].total - a[1].total);
+        if (activeTopics.length === 0) {
+          topicGrid.innerHTML = `<p class="text-xs text-slate-400 dark:text-slate-500 col-span-full">Chưa có từ nào được phân loại theo Chủ đề.</p>`;
+        } else {
+          topicGrid.innerHTML = activeTopics.map(([topic, st]) => {
+            const pct = Math.round((st.learned / st.total) * 100);
+            return `
+              <button type="button" data-stats-filter-topic="${escapeHtml(topic)}" class="text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 border border-slate-200 dark:border-slate-700/80 transition space-y-1.5 cursor-pointer">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(topic)}</span>
+                  <span class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">${pct}% (${st.learned}/${st.total})</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-indigo-500 rounded-full" style="width:${pct}%"></div>
+                </div>
+                <div class="text-[11px] ${st.wrong > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500'}">
+                  ${st.wrong > 0 ? `Hay sai: ${st.wrong} từ` : 'Chưa có từ hay sai'}
+                </div>
+              </button>
+            `;
+          }).join('');
+        }
+      }
     }
 
     function updateGrammarProgressStats() {
@@ -1066,19 +1174,18 @@
                   meaning: normalizedVocab.meaning || ex.meaning,
                   note: normalizedVocab.note || ex.note,
                   pos: normalizedVocab.pos || ex.pos,
-                  slot: normalizedVocab.slot || ex.slot,
                   topic: normalizedVocab.topic || ex.topic,
                   hsk: normalizedVocab.hsk || ex.hsk,
                   lesson: normalizedVocab.lesson || ex.lesson,
                   id: ex.id,
                   learned: Boolean(ex.learned) || Boolean(normalizedVocab.learned),
-                  srsLevel: Math.max(Number(ex.srsLevel) || 0, Number(normalizedVocab.srsLevel) || 0),
                   repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(normalizedVocab.repetitions ?? normalizedVocab.srsLevel) || 0),
-                  interval: Math.max(Number(ex.interval) || 0, Number(normalizedVocab.interval) || 0),
+                  interval: Math.max(Number(ex.interval ?? ex.intervalDays) || 0, Number(normalizedVocab.interval ?? normalizedVocab.intervalDays) || 0),
                   easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(normalizedVocab.easeFactor) || 2.5),
-                  correctStreak: Math.max(Number(ex.correctStreak) || 0, Number(normalizedVocab.correctStreak) || 0),
+                  correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(normalizedVocab.correctStreak ?? normalizedVocab.streak) || 0),
                   nextReview: Math.max(Number(ex.nextReview) || 0, Number(normalizedVocab.nextReview) || 0),
-                  wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(normalizedVocab.wrongCount) || 0)
+                  wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(normalizedVocab.wrongCount) || 0),
+                  examples: normalizeVocabExamples([...(ex.examples || []), ...(normalizedVocab.examples || [])])
                 };
                 vocabUpdated++;
               } else {
@@ -1451,8 +1558,8 @@
             learned: false,
             correctCount: 0,
             wrongCount: 0,
-            srsLevel: 0,
-            intervalDays: 0,
+            repetitions: 0,
+            interval: 0,
             nextReview: 0,
             createdAt: Date.now()
           });
