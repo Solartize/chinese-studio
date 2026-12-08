@@ -142,8 +142,15 @@
     function startHomeDueReview() {
       const now = Date.now();
       const allDueList = state.vocab
-        .filter(v => isVocabDueForSrs(v, now))
-        .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
+        .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
+        .sort((a, b) => {
+          const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
+          const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
+          if (aDue !== bDue) return aDue - bDue;
+          const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
+          if (wrongDiff !== 0) return wrongDiff;
+          return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
+        });
       if (allDueList.length === 0) {
         showToast('Tuyệt vời! Hiện không có từ nào đến hạn ôn tập.', 'success');
         return;
@@ -363,9 +370,10 @@
 
       if (rating === 'again') {
         target.correctStreak = 0;
+        target.streak = 0;
         target.repetitions = 0;
         target.srsLevel = 0;
-        target.interval = 0;
+        target.interval = 1;
         target.easeFactor = Math.max(1.3, Number((easeFactor - 0.2).toFixed(2)));
         target.nextReview = Date.now() + SRS_FAIL_RETRY_MS;
         target.wrongCount = (Number(target.wrongCount) || 0) + 1;
@@ -373,23 +381,24 @@
         let days = 1;
         let nextReps = prevReps + 1;
         if (rating === 'hard') {
-          target.correctStreak = (Number(target.correctStreak) || 0) + 1;
+          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 1;
+          target.streak = target.correctStreak;
           nextReps = Math.max(1, prevReps + 1);
           easeFactor = Math.max(1.3, Number((easeFactor - 0.15).toFixed(2)));
           days = prevInterval > 0 ? Math.max(1, Math.round(prevInterval * 1.2)) : 1;
         } else if (rating === 'easy') {
-          target.correctStreak = (Number(target.correctStreak) || 0) + 2;
+          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 2;
+          target.streak = target.correctStreak;
           nextReps = prevReps + 2;
           easeFactor = Math.min(3.0, Number((easeFactor + 0.15).toFixed(2)));
-          days = nextReps <= 2 ? 7 : Math.max(7, Math.round((prevInterval || 3) * easeFactor * 1.3));
+          days = nextReps <= 2 ? 7 : Math.max(7, Math.round((prevInterval || 2) * 2 * 1.3));
         } else {
-          // 'good' or standard 'quiz_pass': 1 ngày -> 3 ngày -> 7 ngày -> interval * easeFactor
-          target.correctStreak = (Number(target.correctStreak) || 0) + 1;
+          // 'good' or standard 'quiz_pass': giãn interval theo cấp số nhân (1 -> 2 -> 4 -> 8 -> 16... ngày)
+          target.correctStreak = (Number(target.streak ?? target.correctStreak) || 0) + 1;
+          target.streak = target.correctStreak;
           nextReps = prevReps + 1;
           if (nextReps === 1) days = 1;
-          else if (nextReps === 2) days = 3;
-          else if (nextReps === 3) days = 7;
-          else days = Math.max(7, Math.round((prevInterval || 7) * easeFactor));
+          else days = Math.max(2, Math.round((prevInterval || 1) * 2));
           easeFactor = Math.min(3.0, Number((easeFactor + 0.05).toFixed(2)));
         }
         target.repetitions = nextReps;
@@ -401,7 +410,7 @@
         if ((Number(target.wrongCount) || 0) > 0) {
           target.wrongCount = Math.max(0, (Number(target.wrongCount) || 0) - 1);
         }
-        if (state.autoMarkLearned && (target.correctStreak >= 2 || target.repetitions >= 2) && !target.learned) {
+        if (state.autoMarkLearned && (target.streak >= 2 || target.repetitions >= 2) && !target.learned) {
           target.learned = true;
           target.wrongCount = 0;
           showToast(`Đã tự động đánh dấu "${target.hanzi}" là Đã học!`, 'success');
@@ -409,6 +418,7 @@
       }
 
       vocabItem.correctStreak = target.correctStreak;
+      vocabItem.streak = target.streak;
       vocabItem.srsLevel = target.srsLevel;
       vocabItem.repetitions = target.repetitions;
       vocabItem.interval = target.interval;
@@ -583,8 +593,15 @@
     function startSrsDueQuiz() {
       const now = Date.now();
       const dueList = getFilteredVocab()
-        .filter(v => isVocabDueForSrs(v, now))
-        .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
+        .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
+        .sort((a, b) => {
+          const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
+          const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
+          if (aDue !== bDue) return aDue - bDue;
+          const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
+          if (wrongDiff !== 0) return wrongDiff;
+          return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
+        });
       if (dueList.length === 0) {
         showToast('Tuyệt vời! Hôm nay không còn từ nào đến hạn ôn tập.', 'success');
         return;
@@ -1213,11 +1230,16 @@
         retryMissedBtn.classList.remove('hidden');
         missedList.innerHTML = state.quiz.missed.map(m => `
           <div class="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/60 flex items-center justify-between gap-2">
-            <div>
-              <span class="font-hanzi text-xl font-bold text-slate-900 dark:text-white mr-2">${escapeHtml(m.hanzi)}</span>
-              <span class="text-xs text-blue-600 dark:text-blue-400">${escapeHtml(m.pinyin || '')}</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <button type="button" data-speak-text="${escapeHtml(m.hanzi)}" title="Nghe phát âm" class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-800 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/40 border border-rose-200/70 dark:border-rose-800/70 transition shrink-0">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              </button>
+              <div class="min-w-0">
+                <span class="font-hanzi text-xl font-bold text-slate-900 dark:text-white mr-1.5">${escapeHtml(m.hanzi)}</span>
+                <span class="text-xs text-blue-600 dark:text-blue-400">${escapeHtml(m.pinyin || '')}</span>
+              </div>
             </div>
-            <span class="text-sm font-medium text-slate-700 dark:text-slate-200">${escapeHtml(m.meaning)}</span>
+            <span class="text-sm font-medium text-slate-700 dark:text-slate-200 text-right">${escapeHtml(m.meaning)}</span>
           </div>
         `).join('');
       } else {
@@ -1437,7 +1459,7 @@ function updateDictationRateButtonsUI() {
 }
 
 function setDictationRate(rate) {
-  state.speechRate = Number(rate) === 0.75 ? 0.75 : 1.0;
+  state.speechRate = Number(rate) < 0.9 ? 0.7 : 1.0;
   localStorage.setItem(STORAGE_KEY_SPEECH_RATE, String(state.speechRate));
   updateSpeechRateButtonsUI();
   updateDictationRateButtonsUI();

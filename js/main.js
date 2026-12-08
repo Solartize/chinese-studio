@@ -122,7 +122,7 @@
       if (chkAutoNext) chkAutoNext.checked = state.autoNext;
 
       const savedRate = parseFloat(localStorage.getItem(STORAGE_KEY_SPEECH_RATE) || '1.0');
-      state.speechRate = savedRate === 0.75 ? 0.75 : 1.0;
+      state.speechRate = (savedRate === 0.7 || savedRate === 0.75) ? 0.7 : 1.0;
       pickBestChineseVoice();
       updateSpeechRateButtonsUI();
       updateBackupReminderUI();
@@ -679,6 +679,35 @@
       });
       document.getElementById('btn-ai-weak-reading')?.addEventListener('click', generateAIWeakWordsReading);
       document.getElementById('btn-vocab-mini-story')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-mini-story'));
+      document.getElementById('btn-quick-json-modal')?.addEventListener('click', openQuickJsonModal);
+      document.getElementById('btn-quick-json-close')?.addEventListener('click', closeQuickJsonModal);
+      document.getElementById('btn-quick-json-cancel')?.addEventListener('click', closeQuickJsonModal);
+      document.getElementById('quick-json-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'quick-json-modal') closeQuickJsonModal();
+      });
+      document.getElementById('quick-json-input')?.addEventListener('input', debounce(updateQuickJsonPreview, 150));
+      document.getElementById('quick-json-default-hsk')?.addEventListener('change', updateQuickJsonPreview);
+      document.getElementById('quick-json-default-topic')?.addEventListener('input', debounce(updateQuickJsonPreview, 150));
+      document.getElementById('btn-quick-json-sample')?.addEventListener('click', () => {
+        const inp = document.getElementById('quick-json-input');
+        if (inp) {
+          inp.value = '坚持 - jian1chi2 - kiên trì\n经验 | jīngyàn | kinh nghiệm | Danh từ | HSK 3 | 工作经验\n提高\ttígāo\tnâng cao\tĐộng từ\tHSK 3';
+          updateQuickJsonPreview();
+        }
+      });
+      document.getElementById('btn-quick-json-clear')?.addEventListener('click', () => {
+        const inp = document.getElementById('quick-json-input');
+        if (inp) {
+          inp.value = '';
+          updateQuickJsonPreview();
+        }
+      });
+      document.getElementById('btn-quick-json-toggle-raw')?.addEventListener('click', () => {
+        document.getElementById('quick-json-raw-preview')?.classList.toggle('hidden');
+      });
+      document.getElementById('btn-quick-json-copy')?.addEventListener('click', copyQuickJsonToClipboard);
+      document.getElementById('btn-quick-json-download')?.addEventListener('click', downloadQuickJsonFile);
+      document.getElementById('btn-quick-json-load-local')?.addEventListener('click', loadQuickJsonToLocalStorage);
       document.getElementById('btn-vocab-story-regen')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-story-regen'));
       document.getElementById('btn-vocab-story-close')?.addEventListener('click', () => {
         document.getElementById('vocab-mini-story-card')?.classList.add('hidden');

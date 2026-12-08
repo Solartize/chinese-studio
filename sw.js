@@ -1,12 +1,14 @@
-const CACHE_NAME = 'hanzi-studio-v5';
+const CACHE_VERSION = 'v6';
+const CACHE_NAME = `hanzi-studio-static-${CACHE_VERSION}`;
+const DATA_CACHE_NAME = `hanzi-studio-data-${CACHE_VERSION}`;
+const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
+
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './manifest.json',
   './icon.svg',
-  './data/vocab.json',
-  './data/grammar.json',
   './js/storage.js',
   './js/ai.js',
   './js/vocab.js',
@@ -14,6 +16,11 @@ const CORE_ASSETS = [
   './js/handwriting.js',
   './js/grammar.js',
   './js/main.js'
+];
+
+const DATA_ASSETS = [
+  './data/vocab.json',
+  './data/grammar.json'
 ];
 
 const CDN_HOSTS = new Set([
@@ -26,7 +33,10 @@ const CDN_HOSTS = new Set([
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    Promise.all([
+      caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)),
+      caches.open(DATA_CACHE_NAME).then((cache) => cache.addAll(DATA_ASSETS))
+    ])
   );
 });
 
@@ -38,9 +48,9 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => !ACTIVE_CACHES.has(k)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -49,9 +59,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // 1. Third-party CDN assets: Stale-While-Revalidate
   if (url.origin !== self.location.origin) {
     if (CDN_HOSTS.has(url.hostname)) {
-      // Stale-While-Revalidate for critical CDN assets (Tailwind, Lucide, HanziWriter, Google Fonts)
       event.respondWith(
         caches.open(CACHE_NAME).then((cache) =>
           cache.match(req).then((cached) => {
@@ -67,21 +78,44 @@ self.addEventListener('fetch', (event) => {
           })
         )
       );
-      return;
     }
     return;
   }
 
-  // Network-first for same-origin app files so updates arrive promptly, with offline cache fallback
+  // 2. Data JSON files (/data/vocab.json, /data/grammar.json): Strict Network-First (bypass HTTP cache) with offline Cache fallback
+  if (url.pathname.includes('/data/') && url.pathname.endsWith('.json')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(DATA_CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.open(DATA_CACHE_NAME).then((cache) => cache.match(req, { ignoreSearch: true })))
+    );
+    return;
+  }
+
+  // 3. Static app files (HTML, CSS, JS, manifest, icons): Stale-While-Revalidate for fast loads + background cache update
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then((cached) => {
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              cache.put(req, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cached || caches.match('./index.html', { ignoreSearch: true }));
+        // HTML navigation prefers fresh network; CSS/JS/icons serve cached immediately and revalidate
+        if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
+          return networkFetch;
         }
-        return res;
+        return cached || networkFetch;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html', { ignoreSearch: true })))
+    )
   );
 });

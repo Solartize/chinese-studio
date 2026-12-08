@@ -48,19 +48,20 @@
     }
 
     function updateSpeechRateButtonsUI() {
-      const label = state.speechRate === 0.75 ? '0.75x' : '1.0x';
+      const label = Number(state.speechRate) < 0.9 ? '0.7x' : '1.0x';
       document.querySelectorAll('.btn-speech-rate').forEach(btn => {
         btn.textContent = label;
       });
     }
 
     function toggleSpeechRate() {
-      state.speechRate = state.speechRate === 0.75 ? 1.0 : 0.75;
+      state.speechRate = Number(state.speechRate) < 0.9 ? 1.0 : 0.7;
       localStorage.setItem(STORAGE_KEY_SPEECH_RATE, String(state.speechRate));
       updateSpeechRateButtonsUI();
+      if (typeof updateDictationRateButtonsUI === 'function') updateDictationRateButtonsUI();
     }
 
-    window.speakChinese = function(text) {
+    window.speakChinese = function(text, rateOverride = null) {
       const clean = String(text || '').trim();
       if (!clean) return;
       if (!('speechSynthesis' in window)) {
@@ -72,7 +73,7 @@
       utter.lang = 'zh-CN';
       const voice = cachedChineseVoice || pickBestChineseVoice();
       if (voice) utter.voice = voice;
-      utter.rate = Number(state.speechRate) || 1.0;
+      utter.rate = rateOverride ? Number(rateOverride) : (Number(state.speechRate) || 1.0);
       window.speechSynthesis.speak(utter);
     };
 
@@ -1057,18 +1058,27 @@ Trả về đúng JSON object theo mẫu:
         return;
       }
 
-      const wrongPool = shuffleArray(state.vocab.filter(v => (Number(v.wrongCount) || 0) > 0));
-      const picked = wrongPool.slice(0, 8);
+      // Ưu tiên Top 5 từ có wrongCount cao nhất; nếu chưa đủ 5 từ thì bổ sung ngẫu nhiên từ chủ đề/bộ lọc đang chọn
+      const wrongPool = state.vocab
+        .filter(v => (Number(v.wrongCount) || 0) > 0)
+        .sort((a, b) => (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0));
+      const picked = wrongPool.slice(0, 5);
       if (picked.length < 5) {
         const pickedIds = new Set(picked.map(v => v.id));
-        const now = Date.now();
-        const extraPool = shuffleArray(state.vocab.filter(v =>
-          !pickedIds.has(v.id) && (!v.learned || (Number(v.nextReview) || 0) <= now)
-        ));
-        for (const item of extraPool) {
-          if (picked.length >= 6) break;
+        const activePool = typeof getFilteredVocab === 'function' ? getFilteredVocab() : state.vocab;
+        const topicCandidates = shuffleArray(activePool.filter(v => !pickedIds.has(v.id)));
+        for (const item of topicCandidates) {
+          if (picked.length >= 5) break;
           picked.push(item);
           pickedIds.add(item.id);
+        }
+        if (picked.length < 5) {
+          const fallbackCandidates = shuffleArray(state.vocab.filter(v => !pickedIds.has(v.id)));
+          for (const item of fallbackCandidates) {
+            if (picked.length >= 5) break;
+            picked.push(item);
+            pickedIds.add(item.id);
+          }
         }
       }
       if (picked.length === 0) {

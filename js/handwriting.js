@@ -441,11 +441,18 @@ function runHwQuizCharAt(charIdx, quizWriters, chars, item) {
   writer.quiz({
     onCorrectStroke: () => {
       strokeMistakes = 0;
+      if (statusEl) {
+        statusEl.textContent = hwBlindMode
+          ? `Chế độ Viết mù — Chữ ${charIdx + 1}/${chars.length} (Nét chuẩn! Tiếp tục...)`
+          : `Đang viết chữ thứ ${charIdx + 1}/${chars.length}`;
+      }
     },
     onMistake: () => {
       strokeMistakes++;
-      if (strokeMistakes > 2 && typeof writer.highlightStroke === 'function') {
-        // HanziWriter also auto-hints via showHintAfterMisses: 2 while keeping full outline hidden
+      if (statusEl) {
+        statusEl.textContent = strokeMistakes > 2
+          ? `Sai nét hoặc ngược chiều (${strokeMistakes} lần) — Đang nháy gợi ý nét tiếp theo!`
+          : `Sai nét hoặc ngược chiều (${strokeMistakes}/2) — Hãy thử lại theo đúng thứ tự nét!`;
       }
       if (box) {
         box.classList.remove('animate-shake');

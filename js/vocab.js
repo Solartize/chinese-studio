@@ -799,6 +799,235 @@
       detailWriters = [];
     }
 
+    // ==================== QUICK JSON IMPORT / GENERATOR MODAL ====================
+    let quickJsonParsedRows = [];
+
+    function parseSingleRawVocabLine(rawLine, lineIdx, defaultHsk, defaultTopic) {
+      const line = String(rawLine || '').trim();
+      if (!line) return null;
+
+      let parts = [];
+      if (line.includes('\t')) {
+        parts = line.split('\t').map(s => s.trim());
+      } else if (line.includes('|')) {
+        parts = line.split('|').map(s => s.trim());
+      } else if (/\s+[-–—]\s+/.test(line)) {
+        parts = line.split(/\s+[-–—]\s+/).map(s => s.trim());
+      } else if (line.includes(' -') || line.includes('- ')) {
+        parts = line.split(/\s*[-–—]\s*/).map(s => s.trim());
+      } else if (line.includes(';')) {
+        parts = line.split(';').map(s => s.trim());
+      } else if (line.includes('：') || line.includes(':')) {
+        parts = line.split(/[：:]/).map(s => s.trim());
+      } else {
+        parts = [line];
+      }
+
+      parts = parts.filter((p, idx) => idx < 6);
+      const hanzi = String(parts[0] || '').trim();
+      let pinyin = '';
+      let meaning = '';
+      let pos = '';
+      let hsk = defaultHsk || '';
+      let note = '';
+
+      if (parts.length === 2) {
+        meaning = parts[1];
+      } else if (parts.length >= 3) {
+        pinyin = parts[1];
+        meaning = parts[2];
+        pos = normalizePosLabel(parts[3] || '');
+        if (parts[4]) hsk = normalizeHskValue(parts[4]);
+        note = parts[5] || '';
+      }
+
+      if (pinyin && typeof convertNumberedPinyinToToneMarks === 'function') {
+        pinyin = convertNumberedPinyinToToneMarks(pinyin);
+      }
+
+      const errors = [];
+      if (!hanzi) errors.push('Thiếu Hán tự');
+      else if (!/[\u4e00-\u9fff]/.test(hanzi)) errors.push('Cột 1 chưa có chữ Hán');
+      if (!meaning) errors.push('Thiếu nghĩa tiếng Việt');
+
+      const existingSet = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+      const isDuplicate = Boolean(hanzi && existingSet.has(hanzi));
+
+      const schemaItem = {
+        id: `v_${Date.now()}_${lineIdx + 1}`,
+        hanzi,
+        pinyin,
+        meaning,
+        pos,
+        hsk,
+        note
+      };
+      if (defaultTopic) schemaItem.topic = defaultTopic;
+
+      return {
+        lineNum: lineIdx + 1,
+        raw: line,
+        item: schemaItem,
+        isValid: errors.length === 0,
+        isDuplicate,
+        errorText: errors.join(', ')
+      };
+    }
+
+    function updateQuickJsonPreview() {
+      const textarea = document.getElementById('quick-json-input');
+      const tbody = document.getElementById('quick-json-preview-body');
+      const rawPre = document.getElementById('quick-json-raw-preview');
+      const validEl = document.getElementById('quick-json-valid-count');
+      const dupEl = document.getElementById('quick-json-dup-count');
+      const errEl = document.getElementById('quick-json-err-count');
+      if (!textarea || !tbody) return;
+
+      const defaultHsk = document.getElementById('quick-json-default-hsk')?.value || '';
+      const defaultTopic = (document.getElementById('quick-json-default-topic')?.value || '').trim();
+      const lines = textarea.value.split(/\r?\n/);
+
+      quickJsonParsedRows = [];
+      lines.forEach((ln, idx) => {
+        const parsed = parseSingleRawVocabLine(ln, idx, defaultHsk, defaultTopic);
+        if (parsed) quickJsonParsedRows.push(parsed);
+      });
+
+      const validRows = quickJsonParsedRows.filter(r => r.isValid);
+      const dupRows = validRows.filter(r => r.isDuplicate);
+      const errRows = quickJsonParsedRows.filter(r => !r.isValid);
+
+      if (validEl) validEl.textContent = String(validRows.length);
+      if (dupEl) dupEl.textContent = String(dupRows.length);
+      if (errEl) errEl.textContent = String(errRows.length);
+
+      if (rawPre) {
+        const jsonItems = validRows.map(r => r.item);
+        rawPre.textContent = jsonItems.length > 0 ? JSON.stringify(jsonItems, null, 2) : '[]';
+      }
+
+      if (quickJsonParsedRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400 dark:text-slate-500">Dán danh sách từ vựng ở khung trên để xem trước...</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = quickJsonParsedRows.map((row, idx) => {
+        const badge = !row.isValid
+          ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">${escapeHtml(row.errorText)}</span>`
+          : row.isDuplicate
+            ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Trùng kho</span>`
+            : `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">Hợp lệ</span>`;
+        const meta = [row.item.pos, row.item.hsk, row.item.topic].filter(Boolean).join(' · ');
+        return `
+          <tr class="${!row.isValid ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''}">
+            <td class="px-3 py-2 text-slate-400 font-mono">${idx + 1}</td>
+            <td class="px-3 py-2 font-hanzi text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(row.item.hanzi || '—')}</td>
+            <td class="px-3 py-2 text-blue-600 dark:text-blue-400">${escapeHtml(row.item.pinyin || '—')}</td>
+            <td class="px-3 py-2 text-slate-700 dark:text-slate-200">${escapeHtml(row.item.meaning || '—')}</td>
+            <td class="px-3 py-2 text-slate-500 dark:text-slate-400 hidden sm:table-cell">${escapeHtml(meta || '—')}</td>
+            <td class="px-3 py-2 text-right whitespace-nowrap">${badge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openQuickJsonModal() {
+      const modal = document.getElementById('quick-json-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      updateQuickJsonPreview();
+      document.getElementById('quick-json-input')?.focus();
+      window.lucide?.createIcons({ root: modal });
+    }
+
+    function closeQuickJsonModal() {
+      document.getElementById('quick-json-modal')?.classList.add('hidden');
+    }
+
+    function getQuickJsonValidArray() {
+      return quickJsonParsedRows.filter(r => r.isValid).map(r => r.item);
+    }
+
+    async function copyQuickJsonToClipboard() {
+      const items = getQuickJsonValidArray();
+      if (items.length === 0) {
+        showToast('Chưa có dòng từ vựng hợp lệ nào để copy JSON.', 'info');
+        return;
+      }
+      const text = JSON.stringify(items, null, 2);
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast(`Đã copy JSON (${items.length} từ) vào clipboard!`, 'success');
+      } catch (err) {
+        showToast('Không thể copy tự động. Hãy bấm "Xem mã JSON" để copy thủ công.', 'error');
+      }
+    }
+
+    function downloadQuickJsonFile() {
+      const items = getQuickJsonValidArray();
+      if (items.length === 0) {
+        showToast('Chưa có dòng từ vựng hợp lệ nào để tải file vocab.json.', 'info');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'vocab.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Đã tải xuống file vocab.json (${items.length} từ)!`, 'success');
+    }
+
+    function loadQuickJsonToLocalStorage() {
+      const validRows = quickJsonParsedRows.filter(r => r.isValid);
+      if (validRows.length === 0) {
+        showToast('Chưa có dòng từ vựng hợp lệ nào để nạp vào trình duyệt.', 'info');
+        return;
+      }
+      let added = 0;
+      let skipped = 0;
+      const existingSet = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));
+      validRows.forEach(row => {
+        const cleanHanzi = String(row.item.hanzi || '').trim();
+        if (existingSet.has(cleanHanzi)) {
+          skipped++;
+          return;
+        }
+        const norm = normalizeVocabItem(row.item);
+        state.vocab.push(norm);
+        existingSet.add(cleanHanzi);
+        if (norm.topic && !state.topics.includes(norm.topic)) {
+          state.topics.push(norm.topic);
+        }
+        added++;
+      });
+
+      if (added > 0) {
+        saveTopics();
+        saveVocab();
+        renderTopicSelects();
+        renderVocabList();
+        updateQuizDeckInfoUI();
+        updateSrsDueButtonUI();
+        closeQuickJsonModal();
+        showToast(`Đã nạp tạm ${added} từ mới vào trình duyệt${skipped > 0 ? ` (bỏ qua ${skipped} từ trùng)` : ''}!`, 'success');
+      } else {
+        showToast(`Tất cả ${skipped} từ hợp lệ đều đã có sẵn trong kho hiện tại.`, 'info');
+      }
+    }
+
     // =========================================================================
     // 10. EVENT LISTENERS & INITIALIZATION
     // =========================================================================
