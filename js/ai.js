@@ -216,7 +216,7 @@
     async function callGeminiJSON(systemInstruction, prompt, geminiKey, options = {}) {
       const tier = options.tier === 'deep' ? 'deep' : 'fast';
       const isFast = tier === 'fast';
-      const model = isFast ? 'gemini-2.5-flash-lite' : 'gemini-2.5-flash';
+      const model = isFast ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
       const maxOutputTokens = Number(options.maxOutputTokens) || (isFast ? 700 : 950);
       const timeoutMs = Number(options.timeoutMs) || 20000;
 
@@ -226,7 +226,7 @@
         responseMimeType: 'application/json'
       };
       if (isFast) {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
       }
 
       const controller = new AbortController();
