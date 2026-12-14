@@ -7,6 +7,8 @@
     const STORAGE_KEY_TOPICS = 'hanzi_studio_topics_v1';
     const STORAGE_KEY_THEME = 'hanzi_studio_theme_v1';
     const STORAGE_KEY_API_KEY = 'hanzi_studio_openrouter_api_key_v1';
+    const STORAGE_KEY_GEMINI_API_KEY = 'hanzi_studio_gemini_api_key_v1';
+    const STORAGE_KEY_AI_PROVIDER = 'hanzi_studio_ai_provider_v1';
     const STORAGE_KEY_AUTO_LEARNED = 'hanzi_studio_auto_learned_v1';
     const STORAGE_KEY_AUTO_SPEAK = 'hanzi_studio_auto_speak_v1';
     const STORAGE_KEY_AUTO_NEXT = 'hanzi_studio_auto_next_v1';
@@ -473,43 +475,76 @@
       return (localStorage.getItem(STORAGE_KEY_API_KEY) || '').trim();
     }
 
+    function getGeminiApiKey() {
+      return (localStorage.getItem(STORAGE_KEY_GEMINI_API_KEY) || '').trim();
+    }
+
+    function getAIProvider() {
+      const saved = (localStorage.getItem(STORAGE_KEY_AI_PROVIDER) || '').trim();
+      return saved === 'openrouter' ? 'openrouter' : 'gemini';
+    }
+
+    function hasAnyAIApiKey() {
+      return Boolean(getGeminiApiKey() || getApiKey());
+    }
+
+    function maskKeyPreview(k) {
+      if (!k) return '';
+      return k.length > 8 ? `${k.slice(0, 4)}••••${k.slice(-4)}` : '••••••••';
+    }
+
     function updateApiKeyStatusUI() {
-      const key = getApiKey();
+      const geminiKey = getGeminiApiKey();
+      const orKey = getApiKey();
+      const hasAny = Boolean(geminiKey || orKey);
+      const provider = getAIProvider();
       const indicator = document.getElementById('api-key-indicator');
       const modalStatus = document.getElementById('api-key-modal-status');
       const deleteBtn = document.getElementById('btn-api-key-delete');
 
       if (indicator) {
-        indicator.className = key
+        indicator.className = hasAny
           ? 'w-2 h-2 rounded-full bg-emerald-500'
           : 'w-2 h-2 rounded-full bg-rose-500';
       }
       if (modalStatus) {
-        if (key) {
-          const masked = key.length > 8 ? `${key.slice(0, 4)}••••${key.slice(-4)}` : '••••••••';
-          modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-center gap-2';
-          modalStatus.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i><span>Trạng thái: Đã lưu API Key (${escapeHtml(masked)})</span>`;
+        if (hasAny) {
+          const parts = [];
+          if (geminiKey) parts.push(`Gemini (${maskKeyPreview(geminiKey)})`);
+          if (orKey) parts.push(`OpenRouter (${maskKeyPreview(orKey)})`);
+          const prioLabel = provider === 'openrouter' ? 'Ưu tiên OpenRouter' : 'Ưu tiên Google AI Studio';
+          modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 flex items-start gap-2';
+          modalStatus.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 mt-0.5"></i><span>${escapeHtml(prioLabel)} • Đã lưu: ${escapeHtml(parts.join(' + '))}</span>`;
         } else {
           modalStatus.className = 'px-3 py-2 rounded-xl text-xs font-medium bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 flex items-center gap-2';
-          modalStatus.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>Trạng thái: Chưa cài đặt API Key</span>`;
+          modalStatus.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>Trạng thái: Chưa cài đặt API Key nào</span>`;
         }
       }
       if (deleteBtn) {
-        deleteBtn.disabled = !key;
-        deleteBtn.classList.toggle('opacity-50', !key);
-        deleteBtn.classList.toggle('cursor-not-allowed', !key);
+        deleteBtn.disabled = !hasAny;
+        deleteBtn.classList.toggle('opacity-50', !hasAny);
+        deleteBtn.classList.toggle('cursor-not-allowed', !hasAny);
       }
       window.lucide?.createIcons({ root: document.getElementById('api-key-modal') });
     }
 
     function openApiKeyModal() {
       const modal = document.getElementById('api-key-modal');
-      const input = document.getElementById('api-key-input');
-      input.type = 'password';
-      input.value = getApiKey();
+      const providerSel = document.getElementById('ai-provider-select');
+      const geminiInput = document.getElementById('gemini-api-key-input');
+      const orInput = document.getElementById('api-key-input');
+      if (providerSel) providerSel.value = getAIProvider();
+      if (geminiInput) {
+        geminiInput.type = 'password';
+        geminiInput.value = getGeminiApiKey();
+      }
+      if (orInput) {
+        orInput.type = 'password';
+        orInput.value = getApiKey();
+      }
       updateApiKeyStatusUI();
       modal.classList.remove('hidden');
-      setTimeout(() => input.focus(), 50);
+      setTimeout(() => (geminiInput || orInput)?.focus(), 50);
     }
 
     function closeApiKeyModal() {

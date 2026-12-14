@@ -133,13 +133,21 @@
       }
     }
 
-    async function callOpenRouterFreeJSON(systemInstruction, prompt, apiKey, timeoutMs = 15000) {
+    async function callOpenRouterFreeJSON(systemInstruction, prompt, apiKey, timeoutMs = 15000, options = {}) {
       const models = await fetchOpenRouterFreeModels();
+      const fastFail = Boolean(options.fastFailOn429OrTimeout);
+      const startedAt = Date.now();
       let lastErr = null;
 
       for (const model of models.slice(0, 5)) {
+        const remainingMs = fastFail ? Math.max(1000, timeoutMs - (Date.now() - startedAt)) : timeoutMs;
+        if (fastFail && (Date.now() - startedAt) >= timeoutMs) {
+          const tErr = new Error(`OpenRouter quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`);
+          tErr.isTimeout = true;
+          throw tErr;
+        }
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        const timeoutId = setTimeout(() => controller.abort(), remainingMs);
 
         try {
           const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -167,9 +175,17 @@
             if (res.status === 401) {
               const authErr = new Error(`OpenRouter API Key không hợp lệ (401): ${errMsg}`);
               authErr.fatalAuth = true;
+              authErr.status = 401;
               throw authErr;
             }
-            throw new Error(`${model}: ${errMsg}`);
+            if (res.status === 429 && fastFail) {
+              const rateErr = new Error(`OpenRouter giới hạn tốc độ (429): ${errMsg}`);
+              rateErr.status = 429;
+              throw rateErr;
+            }
+            const httpErr = new Error(`${model}: ${errMsg}`);
+            httpErr.status = res.status;
+            throw httpErr;
           }
 
           const data = await res.json();
@@ -178,6 +194,14 @@
           return extractJSONFromText(content);
         } catch (err) {
           if (err?.fatalAuth) throw err;
+          if (fastFail && (err?.status === 429 || (err && err.name === 'AbortError'))) {
+            if (err && err.name === 'AbortError') {
+              const tErr = new Error(`OpenRouter quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`);
+              tErr.isTimeout = true;
+              throw tErr;
+            }
+            throw err;
+          }
           lastErr = (err && err.name === 'AbortError')
             ? new Error(`${model}: Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`)
             : err;
@@ -189,7 +213,125 @@
       throw lastErr || new Error('Cả 5 model miễn phí trên OpenRouter đều thất bại.');
     }
 
-    async function generateSentencesWithOpenRouter(grammar, apiKey) {
+    async function callGeminiJSON(systemInstruction, prompt, geminiKey, options = {}) {
+      const tier = options.tier === 'deep' ? 'deep' : 'fast';
+      const isFast = tier === 'fast';
+      const model = isFast ? 'gemini-2.5-flash-lite' : 'gemini-2.5-flash';
+      const maxOutputTokens = Number(options.maxOutputTokens) || (isFast ? 700 : 950);
+      const timeoutMs = Number(options.timeoutMs) || 20000;
+
+      const generationConfig = {
+        temperature: 0.5,
+        maxOutputTokens,
+        responseMimeType: 'application/json'
+      };
+      if (isFast) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }]
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: prompt }]
+              }
+            ],
+            generationConfig
+          }),
+          signal: controller.signal
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const errMsg = errData?.error?.message || `HTTP ${res.status} ${res.statusText || ''}`.trim();
+          const err = new Error(`Gemini (${model}): ${errMsg}`);
+          err.status = res.status;
+          throw err;
+        }
+
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts
+          .filter(p => !p.thought && typeof p.text === 'string')
+          .map(p => p.text)
+          .join('\n')
+          .trim();
+        if (!text) {
+          throw new Error(`Gemini (${model}): API không trả về nội dung hợp lệ.`);
+        }
+        return extractJSONFromText(text);
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          const tErr = new Error(`Gemini (${model}): Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`);
+          tErr.isTimeout = true;
+          throw tErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    async function callAIJSON(systemInstruction, prompt, options = {}) {
+      const tier = options.tier === 'deep' ? 'deep' : 'fast';
+      const timeoutMs = Number(options.timeoutMs) || 18000;
+      const maxOutputTokens = Number(options.maxOutputTokens) || (tier === 'fast' ? 700 : 950);
+      const provider = typeof getAIProvider === 'function' ? getAIProvider() : 'gemini';
+      const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
+      const openrouterKey = typeof getApiKey === 'function' ? getApiKey() : '';
+
+      if (!geminiKey && !openrouterKey) {
+        throw new Error('Bạn chưa nhập API Key (Google AI Studio hoặc OpenRouter).');
+      }
+
+      if (provider === 'openrouter') {
+        if (openrouterKey) {
+          const hasGeminiFallback = Boolean(geminiKey);
+          try {
+            return await callOpenRouterFreeJSON(
+              systemInstruction,
+              prompt,
+              openrouterKey,
+              hasGeminiFallback ? Math.min(timeoutMs, 6000) : timeoutMs,
+              { fastFailOn429OrTimeout: hasGeminiFallback }
+            );
+          } catch (orErr) {
+            if (hasGeminiFallback) {
+              console.warn('OpenRouter thất bại / quá 6s / 429 — tự động chuyển sang Google AI Studio:', orErr?.message || orErr);
+              return await callGeminiJSON(systemInstruction, prompt, geminiKey, { tier, maxOutputTokens, timeoutMs });
+            }
+            throw orErr;
+          }
+        }
+        return await callGeminiJSON(systemInstruction, prompt, geminiKey, { tier, maxOutputTokens, timeoutMs });
+      }
+
+      // Mặc định: ưu tiên Google AI Studio (Gemini), tự động fallback sang OpenRouter nếu lỗi hoặc chưa có Gemini Key
+      if (geminiKey) {
+        try {
+          return await callGeminiJSON(systemInstruction, prompt, geminiKey, { tier, maxOutputTokens, timeoutMs });
+        } catch (gemErr) {
+          if (openrouterKey) {
+            console.warn('Google AI Studio lỗi — tự động fallback sang OpenRouter:', gemErr?.message || gemErr);
+            return await callOpenRouterFreeJSON(systemInstruction, prompt, openrouterKey, timeoutMs);
+          }
+          throw gemErr;
+        }
+      }
+      return await callOpenRouterFreeJSON(systemInstruction, prompt, openrouterKey, timeoutMs);
+    }
+
+    async function generateSentencesWithOpenRouter(grammar) {
       const title = String(grammar.title || grammar.name || '').trim();
       const meaning = String(grammar.meaning || title).trim();
       const formula = String(grammar.formula || grammar.pattern || '').trim();
@@ -205,11 +347,10 @@ Chỉ trả về duy nhất mảng JSON gồm 5 phần tử theo định dạng:
 [{"vi": "...", "zh": "..."}]
 Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
 
-      const parsed = await callOpenRouterFreeJSON(
+      const parsed = await callAIJSON(
         'Bạn là giáo viên dạy tiếng Trung chuyên nghiệp cho người Việt. Luôn trả về JSON hợp lệ.',
         prompt,
-        apiKey,
-        15000
+        { tier: 'fast', maxOutputTokens: 800, timeoutMs: 15000 }
       );
 
       const valid = Array.isArray(parsed)
@@ -233,9 +374,8 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
         return;
       }
 
-      const apiKey = getApiKey();
-      if (!apiKey) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Gemini hoặc OpenRouter Key.', 'error');
         return;
       }
 
@@ -256,7 +396,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
   "note": "mẹo nhớ chiết tự bộ thủ ngắn gọn bằng tiếng Việt"
 }`;
 
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey);
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 600, timeoutMs: 15000 });
         if (res?.pinyin) document.getElementById('vocab-pinyin').value = String(res.pinyin).trim();
         if (res?.meaning) document.getElementById('vocab-meaning').value = String(res.meaning).trim();
 
@@ -309,9 +449,8 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
         return;
       }
 
-      const apiKey = getApiKey();
-      if (!apiKey) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Gemini hoặc OpenRouter Key.', 'error');
         return;
       }
 
@@ -336,7 +475,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
   ]
 }`;
 
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey);
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 600, timeoutMs: 15000 });
         if (res?.name) document.getElementById('grammar-name').value = String(res.name).trim();
         if (res?.note) document.getElementById('grammar-note').value = String(res.note).trim();
 
@@ -362,9 +501,8 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
       if (!g) return;
 
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để nhập Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để nhập Gemini hoặc OpenRouter Key.', 'error');
         return;
       }
 
@@ -376,7 +514,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
 
       const reqGrammarId = g.id;
       try {
-        const aiSentences = await generateSentencesWithOpenRouter(g, key);
+        const aiSentences = await generateSentencesWithOpenRouter(g);
         if (state.practice.isMixed || state.practice.currentGrammarId !== reqGrammarId) return;
         state.practice.activeSentences = aiSentences;
         state.practice.hasUnsavedAI = true;
@@ -425,7 +563,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
     { "zh": "Cách diễn đạt tự nhiên như người bản xứ 2", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt ngắn gọn" }
   ]
 }`;
-      return await callOpenRouterFreeJSON(systemPrompt, userPrompt, apiKey, 18000);
+      return await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 900, timeoutMs: 18000 });
     }
 
     function renderGrammarAIAnalysisHtml(res) {
@@ -497,9 +635,8 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
         return;
       }
 
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -510,7 +647,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
 
       try {
         const grammarCtx = `"${g.name}" (${g.formula})${g.note ? ` — Ghi chú: ${g.note}` : ''}`;
-        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence, key);
+        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence);
         const ok = Boolean(res?.structureCorrect && !res?.hasWordByWordError);
         fb.classList.remove('hidden');
         fb.className = ok
@@ -538,9 +675,8 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
         return;
       }
 
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -555,7 +691,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
       window.lucide?.createIcons({ root: btn });
 
       try {
-        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence, key);
+        const res = await analyzeGrammarSentenceWithAI(grammarCtx, sentence);
         const ok = Boolean(res?.structureCorrect && !res?.hasWordByWordError);
         fb.classList.remove('hidden');
         fb.className = ok
@@ -595,9 +731,8 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
         showToast('Vui lòng dán đoạn văn tiếng Trung trước.', 'info');
         return;
       }
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" để cài đặt.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" để cài đặt.', 'error');
         return;
       }
 
@@ -622,7 +757,7 @@ Trả về JSON array, mỗi phần tử gồm:
   "note": "mẹo nhớ hoặc ngữ cảnh ngắn gọn"
 }`;
 
-        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 20000);
+        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 800, timeoutMs: 20000 });
         if (!Array.isArray(raw) || raw.length === 0) {
           throw new Error('AI không trích xuất được từ vựng nào.');
         }
@@ -730,9 +865,8 @@ Trả về JSON array, mỗi phần tử gồm:
     async function generateDetailAIExamples() {
       const item = state.vocab.find(v => v.id === detailCurrentVocabId);
       if (!item) return;
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng cài đặt API Key để dùng tính năng này.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng cài đặt API Key để dùng tính năng này.', 'error');
         return;
       }
 
@@ -753,7 +887,7 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
   "vi": "nghĩa tiếng Việt"
 }`;
 
-        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 650, timeoutMs: 15000 });
         if (!Array.isArray(raw) || raw.length === 0) {
           throw new Error('AI không trả về câu ví dụ hợp lệ.');
         }
@@ -796,9 +930,8 @@ Trả về JSON array gồm 2 phần tử, mỗi phần tử có:
         showToast('Kho từ vựng đang trống.', 'info');
         return;
       }
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -835,7 +968,7 @@ Trả về JSON array với đúng cấu trúc:
   { "hanzi": "từ gốc chính xác", "zh": "Câu ví dụ tiếng Trung", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt" }
 ]`;
 
-        const raw = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 25000);
+        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 800, timeoutMs: 25000 });
         if (!Array.isArray(raw) || raw.length === 0) {
           throw new Error('AI không trả về danh sách câu ví dụ hợp lệ.');
         }
@@ -881,9 +1014,8 @@ Trả về JSON array với đúng cấu trúc:
       const item = state.vocab.find(v => v.id === detailCurrentVocabId);
       if (!item) return;
 
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -906,7 +1038,7 @@ Trả về JSON array với đúng cấu trúc:
 }
 (Trả về 1 hoặc 2 từ dễ nhầm trong mảng confusable).`;
 
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 650, timeoutMs: 15000 });
         if (!res || (!res.radicals && !res.mnemonic)) {
           throw new Error('AI không trả về dữ liệu chiết tự hợp lệ.');
         }
@@ -1022,9 +1154,8 @@ Trả về JSON array với đúng cấu trúc:
         showToast('Kho từ vựng đang trống. Hãy thêm từ trước khi tạo đoạn hội thoại.', 'info');
         return;
       }
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -1058,7 +1189,7 @@ Trả về đúng JSON object theo mẫu:
   ]
 }`;
 
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 20000);
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 1000, timeoutMs: 20000 });
         if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
           throw new Error('AI không trả về đoạn hội thoại hợp lệ.');
         }
@@ -1134,9 +1265,8 @@ Trả về đúng JSON object theo mẫu:
         showToast('Kho từ vựng đang trống. Hãy thêm từ trước khi tạo bài đọc.', 'info');
         return;
       }
-      const key = getApiKey();
-      if (!key) {
-        showToast('Bạn chưa nhập OpenRouter API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Bạn chưa nhập API Key! Vui lòng mở "Cài đặt API Key" trên thanh tiêu đề để cài đặt Key.', 'error');
         return;
       }
 
@@ -1187,7 +1317,7 @@ Trả về đúng JSON object theo mẫu:
   ]
 }`;
 
-        const res = await callOpenRouterFreeJSON(systemPrompt, userPrompt, key, 15000);
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 950, timeoutMs: 15000 });
         if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
           throw new Error('AI không trả về bài đọc hợp lệ.');
         }
@@ -1230,9 +1360,8 @@ Trả về đúng JSON object theo mẫu:
     }
 
     async function runAITopicDeck() {
-      const key = getApiKey();
-      if (!key) {
-        showToast('Vui lòng cài đặt OpenRouter API Key để dùng AI tạo bộ chủ đề.', 'error');
+      if (!hasAnyAIApiKey()) {
+        showToast('Vui lòng cài đặt API Key (Google AI Studio hoặc OpenRouter) để dùng AI tạo bộ chủ đề.', 'error');
         return;
       }
 
@@ -1263,11 +1392,10 @@ Trả về đúng 1 JSON object:
 }
 Chỉ trả về JSON hợp lệ, không markdown.`;
 
-        const res = await callOpenRouterFreeJSON(
+        const res = await callAIJSON(
           'Bạn là chuyên gia biên soạn giáo trình HSK. Chỉ trả về JSON hợp lệ.',
           prompt,
-          key,
-          15000
+          { tier: 'fast', maxOutputTokens: 800, timeoutMs: 15000 }
         );
 
         const existingHanzi = new Set(state.vocab.map(v => String(v.hanzi || '').trim()));

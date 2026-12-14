@@ -197,26 +197,39 @@
       document.getElementById('api-key-modal').addEventListener('click', (e) => {
         if (e.target.id === 'api-key-modal') closeApiKeyModal();
       });
+      document.getElementById('btn-gemini-key-toggle-vis')?.addEventListener('click', () => {
+        const input = document.getElementById('gemini-api-key-input');
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
+      });
       document.getElementById('btn-api-key-toggle-vis').addEventListener('click', () => {
         const input = document.getElementById('api-key-input');
         input.type = input.type === 'password' ? 'text' : 'password';
       });
       document.getElementById('btn-api-key-save').addEventListener('click', () => {
-        const val = document.getElementById('api-key-input').value.trim();
-        if (!val) {
-          showToast('Vui lòng dán OpenRouter API Key trước khi lưu.', 'error');
+        const provider = document.getElementById('ai-provider-select')?.value === 'openrouter' ? 'openrouter' : 'gemini';
+        const geminiVal = (document.getElementById('gemini-api-key-input')?.value || '').trim();
+        const orVal = (document.getElementById('api-key-input')?.value || '').trim();
+        if (!geminiVal && !orVal) {
+          showToast('Vui lòng nhập ít nhất 1 API Key (Google AI Studio hoặc OpenRouter) trước khi lưu.', 'error');
           return;
         }
-        localStorage.setItem(STORAGE_KEY_API_KEY, val);
+        localStorage.setItem(STORAGE_KEY_AI_PROVIDER, provider);
+        if (geminiVal) localStorage.setItem(STORAGE_KEY_GEMINI_API_KEY, geminiVal);
+        else localStorage.removeItem(STORAGE_KEY_GEMINI_API_KEY);
+        if (orVal) localStorage.setItem(STORAGE_KEY_API_KEY, orVal);
+        else localStorage.removeItem(STORAGE_KEY_API_KEY);
         updateApiKeyStatusUI();
         closeApiKeyModal();
-        showToast('Đã lưu OpenRouter API Key vào trình duyệt!', 'success');
+        showToast('Đã lưu cài đặt AI API Key vào trình duyệt!', 'success');
       });
       document.getElementById('btn-api-key-delete').addEventListener('click', () => {
         localStorage.removeItem(STORAGE_KEY_API_KEY);
+        localStorage.removeItem(STORAGE_KEY_GEMINI_API_KEY);
+        const geminiInput = document.getElementById('gemini-api-key-input');
+        if (geminiInput) geminiInput.value = '';
         document.getElementById('api-key-input').value = '';
         updateApiKeyStatusUI();
-        showToast('Đã xóa OpenRouter API Key.', 'info');
+        showToast('Đã xóa tất cả API Key.', 'info');
       });
       document.getElementById('btn-export').addEventListener('click', handleExportJSON);
       document.getElementById('btn-export-txt')?.addEventListener('click', handleExportTXT);

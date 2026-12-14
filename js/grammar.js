@@ -907,8 +907,7 @@
       }
       if (filledItems.length === 0) return;
 
-      const key = getApiKey();
-      if (!key) {
+      if (!hasAnyAIApiKey()) {
         if (isMixed) {
           gradeMixedPracticeLocally(filledItems);
         } else {
@@ -950,11 +949,10 @@ Chỉ trả về duy nhất mảng JSON đúng theo index của từng câu, v�
 - feedbackVi: giải thích chi tiết bằng tiếng Việt về lỗi ngữ pháp/từ vựng (nếu có) và cách sửa.
 Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
 
-        const grades = await callOpenRouterFreeJSON(
+        const grades = await callAIJSON(
           'Bạn là giáo viên tiếng Trung tận tâm, chấm bài dịch chính xác và giải thích rõ ràng bằng tiếng Việt. Luôn trả về JSON hợp lệ.',
           prompt,
-          key,
-          15000
+          { tier: 'deep', maxOutputTokens: 1000, timeoutMs: 18000 }
         );
 
         if (!Array.isArray(grades)) {
