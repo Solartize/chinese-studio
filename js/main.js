@@ -169,9 +169,32 @@
       document.getElementById('btn-gist-sync')?.addEventListener('click', openGistSyncModal);
       document.getElementById('btn-gist-close')?.addEventListener('click', closeGistSyncModal);
       document.getElementById('btn-gist-cancel')?.addEventListener('click', closeGistSyncModal);
+      document.getElementById('btn-cloud-cancel')?.addEventListener('click', closeGistSyncModal);
+      document.getElementById('btn-sync-tab-cloud')?.addEventListener('click', () => setSyncModalTab('cloud'));
+      document.getElementById('btn-sync-tab-gist')?.addEventListener('click', () => setSyncModalTab('gist'));
       document.getElementById('gist-sync-modal')?.addEventListener('click', (e) => {
         if (e.target.id === 'gist-sync-modal') closeGistSyncModal();
       });
+      document.getElementById('btn-cloud-pin-toggle-vis')?.addEventListener('click', () => {
+        const input = document.getElementById('cloud-backend-pin-input');
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
+      });
+      document.getElementById('btn-cloud-save-config')?.addEventListener('click', () => {
+        const saved = saveCloudConfigFromInputs(false);
+        if (!saved?.invalidUrl && !saved?.incomplete) {
+          closeGistSyncModal();
+        }
+      });
+      document.getElementById('btn-cloud-clear-config')?.addEventListener('click', () => {
+        const urlInput = document.getElementById('cloud-backend-url-input');
+        const pinInput = document.getElementById('cloud-backend-pin-input');
+        if (urlInput) urlInput.value = '';
+        if (pinInput) pinInput.value = '';
+        saveBackendConfig('', '');
+        showToast('Đã xóa cấu hình Backend Cloud Run.', 'info');
+      });
+      document.getElementById('btn-cloud-push')?.addEventListener('click', () => pushDataToCloud(false));
+      document.getElementById('btn-cloud-pull')?.addEventListener('click', pullDataFromCloud);
       document.getElementById('btn-gist-token-toggle-vis')?.addEventListener('click', () => {
         const input = document.getElementById('gist-token-input');
         if (input) input.type = input.type === 'password' ? 'text' : 'password';
@@ -198,6 +221,10 @@
       document.getElementById('api-key-modal').addEventListener('click', (e) => {
         if (e.target.id === 'api-key-modal') closeApiKeyModal();
       });
+      document.getElementById('btn-api-backend-pin-toggle-vis')?.addEventListener('click', () => {
+        const input = document.getElementById('api-backend-pin-input');
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
+      });
       document.getElementById('btn-gemini-key-toggle-vis')?.addEventListener('click', () => {
         const input = document.getElementById('gemini-api-key-input');
         if (input) input.type = input.type === 'password' ? 'text' : 'password';
@@ -207,11 +234,32 @@
         input.type = input.type === 'password' ? 'text' : 'password';
       });
       document.getElementById('btn-api-key-save').addEventListener('click', () => {
+        const rawBackendUrl = (document.getElementById('api-backend-url-input')?.value || '').trim();
+        const rawBackendPin = (document.getElementById('api-backend-pin-input')?.value || '').trim();
+        const normalizedBackendUrl = normalizeBackendUrl(rawBackendUrl);
+        if (rawBackendUrl && !isValidHttpUrl(normalizedBackendUrl)) {
+          showToast('URL Backend không hợp lệ. Vui lòng nhập URL bắt đầu bằng https://', 'error');
+          return;
+        }
+        if ((rawBackendUrl && !rawBackendPin) || (!rawBackendUrl && rawBackendPin)) {
+          showToast('Vui lòng nhập đủ cả URL Backend và Mã PIN cá nhân (hoặc để trống cả hai).', 'error');
+          return;
+        }
+        const backendComplete = Boolean(normalizedBackendUrl && rawBackendPin);
         const provider = document.getElementById('ai-provider-select')?.value === 'openrouter' ? 'openrouter' : 'gemini';
         const geminiVal = (document.getElementById('gemini-api-key-input')?.value || '').trim();
         const orVal = (document.getElementById('api-key-input')?.value || '').trim();
-        if (!geminiVal && !orVal) {
-          showToast('Vui lòng nhập ít nhất 1 API Key (Google AI Studio hoặc OpenRouter) trước khi lưu.', 'error');
+        const hadAnySaved = Boolean(getBackendUrl() || getBackendPin() || getGeminiApiKey() || getApiKey());
+        if (!backendComplete && !geminiVal && !orVal) {
+          if (hadAnySaved) {
+            localStorage.removeItem(STORAGE_KEY_GEMINI_API_KEY);
+            localStorage.removeItem(STORAGE_KEY_API_KEY);
+            saveBackendConfig('', '');
+            closeApiKeyModal();
+            showToast('Đã xóa toàn bộ cấu hình Backend & API Key.', 'info');
+            return;
+          }
+          showToast('Vui lòng nhập Backend (URL + Mã PIN) hoặc ít nhất 1 API Key (Google AI Studio / OpenRouter) trước khi lưu.', 'error');
           return;
         }
         localStorage.setItem(STORAGE_KEY_AI_PROVIDER, provider);
@@ -219,9 +267,9 @@
         else localStorage.removeItem(STORAGE_KEY_GEMINI_API_KEY);
         if (orVal) localStorage.setItem(STORAGE_KEY_API_KEY, orVal);
         else localStorage.removeItem(STORAGE_KEY_API_KEY);
-        updateApiKeyStatusUI();
+        saveBackendConfig(normalizedBackendUrl, rawBackendPin);
         closeApiKeyModal();
-        showToast('Đã lưu cài đặt AI API Key vào trình duyệt!', 'success');
+        showToast('Đã lưu cài đặt AI & Backend vào trình duyệt!', 'success');
       });
       document.getElementById('btn-api-key-delete').addEventListener('click', () => {
         localStorage.removeItem(STORAGE_KEY_API_KEY);

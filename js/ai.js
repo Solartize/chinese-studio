@@ -213,13 +213,11 @@
       throw lastErr || new Error('Cả 5 model miễn phí trên OpenRouter đều thất bại.');
     }
 
-    async function callGeminiJSON(systemInstruction, prompt, geminiKey, options = {}) {
+    function buildGeminiTextRequest(systemInstruction, prompt, options = {}) {
       const tier = options.tier === 'deep' ? 'deep' : 'fast';
       const isFast = tier === 'fast';
       const model = isFast ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
       const maxOutputTokens = Number(options.maxOutputTokens) || (isFast ? 700 : 950);
-      const timeoutMs = Number(options.timeoutMs) || 20000;
-
       const generationConfig = {
         temperature: 0.5,
         maxOutputTokens,
@@ -228,6 +226,94 @@
       if (isFast) {
         generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
       }
+      return {
+        model,
+        payload: {
+          systemInstruction: {
+            parts: [{ text: systemInstruction }]
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: prompt }]
+            }
+          ],
+          generationConfig
+        }
+      };
+    }
+
+    function extractGeminiResponseText(data, model, emptyMsg = '') {
+      if (data?.error) {
+        const msg = typeof data.error === 'string' ? data.error : (data.error.message || JSON.stringify(data.error));
+        throw new Error(`Gemini (${model}): ${msg}`);
+      }
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts
+        .filter(p => !p.thought && typeof p.text === 'string')
+        .map(p => p.text)
+        .join('\n')
+        .trim();
+      if (!text) {
+        throw new Error(emptyMsg || `Gemini (${model}): API không trả về nội dung hợp lệ.`);
+      }
+      return text;
+    }
+
+    async function callBackendGemini(model, payload, timeoutMs = 20000) {
+      const url = typeof getBackendUrl === 'function' ? getBackendUrl() : '';
+      const pin = typeof getBackendPin === 'function' ? getBackendPin() : '';
+      if (!url || !pin) {
+        throw new Error('Chưa cấu hình URL Backend hoặc Mã PIN cá nhân.');
+      }
+
+      const effectiveTimeout = Math.max(Number(timeoutMs) || 20000, 20000);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), effectiveTimeout);
+      try {
+        const res = await fetch(`${url}/api/gemini`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-app-pin': pin
+          },
+          body: JSON.stringify({
+            model,
+            ...payload
+          }),
+          signal: controller.signal
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const rawMsg = typeof errData?.error === 'string'
+            ? errData.error
+            : (errData?.error?.message || errData?.message || `HTTP ${res.status} ${res.statusText || ''}`.trim());
+          const isPinError = res.status === 401 || res.status === 403;
+          const err = new Error(isPinError ? `Sai mã PIN cá nhân (${res.status})` : `Backend Gemini (${model}): ${rawMsg}`);
+          err.status = res.status;
+          err.isPinError = isPinError;
+          err.isBackendError = true;
+          throw err;
+        }
+
+        return await res.json();
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          const tErr = new Error(`Backend Gemini (${model}): Quá thời gian chờ (${Math.round(effectiveTimeout / 1000)}s)`);
+          tErr.isTimeout = true;
+          tErr.isBackendError = true;
+          throw tErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    async function callGeminiJSON(systemInstruction, prompt, geminiKey, options = {}) {
+      const { model, payload } = buildGeminiTextRequest(systemInstruction, prompt, options);
+      const timeoutMs = Number(options.timeoutMs) || 20000;
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -236,18 +322,7 @@
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemInstruction }]
-            },
-            contents: [
-              {
-                role: 'user',
-                parts: [{ text: prompt }]
-              }
-            ],
-            generationConfig
-          }),
+          body: JSON.stringify(payload),
           signal: controller.signal
         });
 
@@ -260,16 +335,7 @@
         }
 
         const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const text = parts
-          .filter(p => !p.thought && typeof p.text === 'string')
-          .map(p => p.text)
-          .join('\n')
-          .trim();
-        if (!text) {
-          throw new Error(`Gemini (${model}): API không trả về nội dung hợp lệ.`);
-        }
-        return extractJSONFromText(text);
+        return extractJSONFromText(extractGeminiResponseText(data, model));
       } catch (err) {
         if (err && err.name === 'AbortError') {
           const tErr = new Error(`Gemini (${model}): Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`);
@@ -286,12 +352,30 @@
       const tier = options.tier === 'deep' ? 'deep' : 'fast';
       const timeoutMs = Number(options.timeoutMs) || 18000;
       const maxOutputTokens = Number(options.maxOutputTokens) || (tier === 'fast' ? 700 : 950);
+      const useBackend = typeof hasBackendConfig === 'function' && hasBackendConfig();
       const provider = typeof getAIProvider === 'function' ? getAIProvider() : 'gemini';
       const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
       const openrouterKey = typeof getApiKey === 'function' ? getApiKey() : '';
 
+      if (useBackend) {
+        try {
+          const { model, payload } = buildGeminiTextRequest(systemInstruction, prompt, { tier, maxOutputTokens });
+          const data = await callBackendGemini(model, payload, timeoutMs);
+          return extractJSONFromText(extractGeminiResponseText(data, model));
+        } catch (backendErr) {
+          if (geminiKey || openrouterKey) {
+            console.warn('Backend proxy Gemini lỗi — tự động fallback về API Key trực tiếp:', backendErr?.message || backendErr);
+            if (backendErr?.isPinError && typeof showToast === 'function') {
+              showToast('Backend báo sai mã PIN — đang tự động dùng API Key dự phòng.', 'info');
+            }
+          } else {
+            throw backendErr;
+          }
+        }
+      }
+
       if (!geminiKey && !openrouterKey) {
-        throw new Error('Bạn chưa nhập API Key (Google AI Studio hoặc OpenRouter).');
+        throw new Error('Bạn chưa cấu hình Backend (Cloud Run) hoặc API Key (Google AI Studio / OpenRouter).');
       }
 
       if (provider === 'openrouter') {
@@ -1588,9 +1672,10 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
     }
 
     async function gradePronunciationWithGemini(audioBlob, targetText, options = {}) {
+      const useBackend = typeof hasBackendConfig === 'function' && hasBackendConfig();
       const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
-      if (!geminiKey) {
-        const err = new Error('Bạn chưa nhập Google AI Studio (Gemini) API Key. Vui lòng mở "Cài đặt API Key" để thêm Gemini Key.');
+      if (!useBackend && !geminiKey) {
+        const err = new Error('Bạn chưa cấu hình Backend (Cloud Run) hoặc Google AI Studio (Gemini) API Key. Vui lòng mở "Cài đặt API Key" để thiết lập.');
         err.code = 'NO_GEMINI_KEY';
         throw err;
       }
@@ -1630,6 +1715,49 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
 }
 (Nếu học viên đọc chuẩn và không có lỗi đáng kể, để mảng "errors": []).`;
 
+      const payload = {
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: cleanMime,
+                  data: base64Audio
+                }
+              },
+              { text: prompt }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 900,
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: 'minimal' }
+        }
+      };
+
+      const emptyMsg = `Gemini (${model}): API không trả về kết quả chấm phát âm.`;
+      if (useBackend) {
+        try {
+          const data = await callBackendGemini(model, payload, timeoutMs);
+          return extractJSONFromText(extractGeminiResponseText(data, model, emptyMsg));
+        } catch (backendErr) {
+          if (geminiKey) {
+            console.warn('Backend proxy Gemini (phát âm) lỗi — tự động fallback về Gemini API Key trực tiếp:', backendErr?.message || backendErr);
+            if (backendErr?.isPinError && typeof showToast === 'function') {
+              showToast('Backend báo sai mã PIN — đang tự động dùng Gemini Key dự phòng.', 'info');
+            }
+          } else {
+            throw backendErr;
+          }
+        }
+      }
+
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -1637,31 +1765,7 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemInstruction }]
-            },
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    inlineData: {
-                      mimeType: cleanMime,
-                      data: base64Audio
-                    }
-                  },
-                  { text: prompt }
-                ]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 900,
-              responseMimeType: 'application/json',
-              thinkingConfig: { thinkingLevel: 'minimal' }
-            }
-          }),
+          body: JSON.stringify(payload),
           signal: controller.signal
         });
 
@@ -1674,16 +1778,7 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
         }
 
         const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const text = parts
-          .filter(p => !p.thought && typeof p.text === 'string')
-          .map(p => p.text)
-          .join('\n')
-          .trim();
-        if (!text) {
-          throw new Error(`Gemini (${model}): API không trả về kết quả chấm phát âm.`);
-        }
-        return extractJSONFromText(text);
+        return extractJSONFromText(extractGeminiResponseText(data, model, emptyMsg));
       } catch (err) {
         if (err && err.name === 'AbortError') {
           const tErr = new Error(`Gemini (${model}): Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s).`);
@@ -1867,16 +1962,17 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
         stopActivePronunciationRecording(true);
       }
 
-      // Kiểm tra Gemini API Key trước khi thu âm
+      // Kiểm tra Backend Cloud Run hoặc Gemini API Key trước khi thu âm
+      const useBackend = typeof hasBackendConfig === 'function' && hasBackendConfig();
       const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
-      if (!geminiKey) {
-        const msg = 'Tính năng AI chấm phát âm cần Google AI Studio (Gemini) API Key. Vui lòng kiểm tra và nhập Gemini API Key trong "Cài đặt API Key".';
+      if (!useBackend && !geminiKey) {
+        const msg = 'Tính năng AI chấm phát âm cần Backend (Cloud Run) hoặc Google AI Studio (Gemini) API Key. Vui lòng thiết lập trong "Cài đặt API Key".';
         if (resultEl) {
           resultEl.classList.remove('hidden');
           resultEl.innerHTML = renderPronunciationErrorHtml(msg, true);
           window.lucide?.createIcons({ root: resultEl });
         }
-        showToast('Chưa có Gemini API Key! Vui lòng kiểm tra Cài đặt API Key.', 'error');
+        showToast('Chưa cấu hình Backend hoặc Gemini API Key!', 'error');
         return;
       }
 
@@ -2052,16 +2148,22 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
             window.lucide?.createIcons({ root: resultEl });
           }
         } catch (err) {
+          const isPinIssue = Boolean(err?.isPinError);
           const isKeyIssue = err?.code === 'NO_GEMINI_KEY' || err?.status === 400 || err?.status === 401 || err?.status === 403;
-          const errMsg = isKeyIssue
-            ? `${err.message} Vui lòng kiểm tra lại Gemini API Key trong "Cài đặt API Key".`
-            : `Không thể chấm phát âm (${err?.message || 'Lỗi kết nối'}). Vui lòng kiểm tra Gemini API Key trong cài đặt hoặc thử lại.`;
+          const errMsg = isPinIssue
+            ? `${err.message}. Vui lòng kiểm tra lại Mã PIN cá nhân trong "Cài đặt API Key" hoặc "Đồng bộ".`
+            : isKeyIssue
+              ? `${err.message} Vui lòng kiểm tra lại cài đặt Backend / Gemini API Key trong "Cài đặt API Key".`
+              : `Không thể chấm phát âm (${err?.message || 'Lỗi kết nối'}). Vui lòng kiểm tra cài đặt AI hoặc thử lại.`;
           if (resultEl) {
             resultEl.classList.remove('hidden');
             resultEl.innerHTML = renderPronunciationErrorHtml(errMsg, true);
             window.lucide?.createIcons({ root: resultEl });
           }
-          showToast('Lỗi chấm phát âm AI — hãy kiểm tra Gemini API Key trong cài đặt.', 'error');
+          showToast(
+            isPinIssue ? 'Sai mã PIN cá nhân! Vui lòng kiểm tra lại trong Cài đặt.' : 'Lỗi chấm phát âm AI — hãy kiểm tra cài đặt Backend / Gemini Key.',
+            'error'
+          );
         } finally {
           restorePronounceButton(session);
         }

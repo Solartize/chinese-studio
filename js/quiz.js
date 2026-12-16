@@ -284,8 +284,10 @@
       return stats;
     }
 
-    function saveDailyStats(stats) {
-      safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats));
+    function saveDailyStats(stats, options = {}) {
+      if (safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats)) && options?.touch !== false && typeof markLocalDataUpdated === 'function') {
+        markLocalDataUpdated();
+      }
       updateDailyStatsUI();
     }
 

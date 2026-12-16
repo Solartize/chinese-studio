@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v10';
+const CACHE_VERSION = 'v11';
 const CACHE_NAME = `hanzi-studio-static-${CACHE_VERSION}`;
 const DATA_CACHE_NAME = `hanzi-studio-data-${CACHE_VERSION}`;
 const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
@@ -82,6 +82,9 @@ self.addEventListener('fetch', (event) => {
     }
     return;
   }
+
+  // Never cache backend API calls even on same-origin
+  if (url.pathname.startsWith('/api/')) return;
 
   // 2. Data JSON files (/data/vocab.json, /data/grammar.json): Strict Network-First (bypass HTTP cache) with offline Cache fallback
   if (url.pathname.includes('/data/') && url.pathname.endsWith('.json')) {
