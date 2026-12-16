@@ -881,6 +881,7 @@
     };
 
     function closeVocabDetailModal() {
+      if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       document.getElementById('vocab-detail-modal')?.classList.add('hidden');
       detailWriters = [];
     }

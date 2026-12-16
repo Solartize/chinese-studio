@@ -1549,3 +1549,525 @@ Chỉ trả về JSON hợp lệ, không markdown.`;
       showToast(`Đã lưu ${addedV} từ vựng và ${addedG} cấu trúc ngữ pháp!`, 'success');
     }
 
+    // =========================================================================
+    // MODULE: AI PRONUNCIATION PRACTICE & GEMINI AUDIO GRADING
+    // =========================================================================
+    let activePronounceSession = null;
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = String(reader.result || '');
+          const commaIdx = dataUrl.indexOf(',');
+          if (commaIdx === -1) {
+            reject(new Error('Không thể chuyển đổi dữ liệu âm thanh sang Base64.'));
+            return;
+          }
+          resolve(dataUrl.slice(commaIdx + 1));
+        };
+        reader.onerror = () => reject(new Error('Lỗi đọc dữ liệu âm thanh từ micro.'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function pickSupportedAudioMimeType() {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+        return 'audio/webm';
+      }
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus'
+      ];
+      for (const type of candidates) {
+        if (MediaRecorder.isTypeSupported(type)) return type;
+      }
+      return '';
+    }
+
+    async function gradePronunciationWithGemini(audioBlob, targetText, options = {}) {
+      const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
+      if (!geminiKey) {
+        const err = new Error('Bạn chưa nhập Google AI Studio (Gemini) API Key. Vui lòng mở "Cài đặt API Key" để thêm Gemini Key.');
+        err.code = 'NO_GEMINI_KEY';
+        throw err;
+      }
+
+      const rawMime = String(audioBlob?.type || options.mimeType || 'audio/webm');
+      const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+      const base64Audio = await blobToBase64(audioBlob);
+
+      const model = 'gemini-3.5-flash-lite';
+      const timeoutMs = Number(options.timeoutMs) || 25000;
+      const pinyinHint = String(options.pinyin || '').trim();
+      const meaningHint = String(options.meaning || '').trim();
+
+      const systemInstruction = 'Bạn là giáo viên dạy phát âm tiếng Trung phổ thông (普通话) chuyên sâu cho học viên người Việt. Hãy nghe trực tiếp file âm thanh để đánh giá chính xác thanh điệu (thanh 1, 2, 3, 4, thanh nhẹ), thanh mẫu (zh/ch/sh, z/c/s, j/q/x, b/p, d/t, g/k...) và vận mẫu (ü, an/ang, en/eng, in/ing...). Luôn trả về duy nhất 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON.';
+
+      const prompt = `Hãy nghe kỹ bản thu âm giọng đọc tiếng Trung của học viên và chấm điểm phát âm dựa trên mẫu chuẩn sau:
+- Văn bản mẫu cần đọc: "${targetText}"
+${pinyinHint ? `- Pinyin chuẩn: "${pinyinHint}"` : ''}
+${meaningHint ? `- Nghĩa tiếng Việt: "${meaningHint}"` : ''}
+
+Yêu cầu đánh giá công tâm, chính xác thanh điệu thực tế bạn nghe được trong audio (nếu học viên đọc im lặng, nhiễu hoặc sai hoàn toàn từ, hãy chấm điểm thấp tương ứng và nói rõ).
+Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
+{
+  "score": 85,
+  "summary": "Nhận xét tổng quan ngắn gọn 1-2 câu bằng tiếng Việt về độ rõ, thanh điệu và độ tự nhiên",
+  "heard": "Pinyin có dấu thanh hoặc mô tả ngắn điều bạn nghe được từ giọng đọc của học viên",
+  "errors": [
+    {
+      "word": "Chữ Hán hoặc từ bị đọc sai (VD: 准备 hoặc 准)",
+      "pinyin": "Pinyin chuẩn có dấu thanh của từ đó (VD: zhǔn)",
+      "errorType": "Thanh điệu | Thanh mẫu | Vận mẫu | Thanh điệu & Thanh mẫu",
+      "issue": "Chỉ rõ lỗi cụ thể (VD: Đọc thanh 3 bị thành thanh 2; hoặc đọc âm uốn lưỡi zh thành z)",
+      "fix": "Hướng dẫn cụ thể cách đặt lưỡi, khẩu hình miệng hoặc lấy hơi để sửa lại"
+    }
+  ],
+  "tip": "1 lời khuyên ngắn gọn để đọc tự nhiên hơn (có thể để chuỗi rỗng nếu đã rất tốt)"
+}
+(Nếu học viên đọc chuẩn và không có lỗi đáng kể, để mảng "errors": []).`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }]
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: cleanMime,
+                      data: base64Audio
+                    }
+                  },
+                  { text: prompt }
+                ]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 900,
+              responseMimeType: 'application/json',
+              thinkingConfig: { thinkingLevel: 'minimal' }
+            }
+          }),
+          signal: controller.signal
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const errMsg = errData?.error?.message || `HTTP ${res.status} ${res.statusText || ''}`.trim();
+          const err = new Error(`Gemini (${model}): ${errMsg}`);
+          err.status = res.status;
+          throw err;
+        }
+
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts
+          .filter(p => !p.thought && typeof p.text === 'string')
+          .map(p => p.text)
+          .join('\n')
+          .trim();
+        if (!text) {
+          throw new Error(`Gemini (${model}): API không trả về kết quả chấm phát âm.`);
+        }
+        return extractJSONFromText(text);
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          const tErr = new Error(`Gemini (${model}): Quá thời gian chờ (${Math.round(timeoutMs / 1000)}s).`);
+          tErr.isTimeout = true;
+          throw tErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    function renderPronunciationErrorHtml(message, showKeyAction = false) {
+      return `
+        <div class="rounded-xl p-3 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs space-y-2 text-left animate-fade-in">
+          <div class="flex items-start gap-2">
+            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"></i>
+            <div class="flex-1 min-w-0 leading-relaxed">${escapeHtml(message)}</div>
+          </div>
+          ${showKeyAction ? `
+            <div class="pl-6">
+              <button type="button" onclick="openApiKeyModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition inline-flex items-center gap-1">
+                <i data-lucide="key" class="w-3 h-3"></i>
+                <span>Mở Cài đặt API Key</span>
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderPronunciationResultHtml(result, targetText) {
+      const rawScore = Number(result?.score);
+      const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0;
+      const summary = String(result?.summary || '').trim();
+      const heard = String(result?.heard || '').trim();
+      const tip = String(result?.tip || '').trim();
+      const errors = Array.isArray(result?.errors)
+        ? result.errors.filter(e => e && (e.word || e.issue || e.fix))
+        : [];
+
+      const isGood = score >= 85;
+      const isMid = score >= 65 && score < 85;
+      const boxCls = isGood
+        ? 'bg-emerald-50/90 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-100'
+        : isMid
+          ? 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/80 text-amber-950 dark:text-amber-100'
+          : 'bg-rose-50/90 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/80 text-rose-950 dark:text-rose-100';
+      const badgeCls = isGood
+        ? 'bg-emerald-600 text-white'
+        : isMid
+          ? 'bg-amber-500 text-white'
+          : 'bg-rose-600 text-white';
+      const barCls = isGood
+        ? 'bg-emerald-500'
+        : isMid
+          ? 'bg-amber-500'
+          : 'bg-rose-500';
+      const gradeLabel = isGood ? 'Phát âm rất tốt' : isMid ? 'Khá — cần chỉnh nhẹ' : 'Cần luyện thêm';
+
+      return `
+        <div class="rounded-xl p-3.5 border ${boxCls} text-xs sm:text-sm space-y-2.5 text-left animate-fade-in">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${badgeCls}">${score}/100</span>
+              <span class="font-semibold text-xs sm:text-sm">${gradeLabel}</span>
+            </div>
+            ${targetText ? `
+              <button type="button" data-speak-text="${escapeHtml(targetText)}" title="Nghe lại mẫu chuẩn" class="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-800 border border-black/10 dark:border-white/10 text-[11px] font-medium text-blue-600 dark:text-blue-400 inline-flex items-center gap-1 transition">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                <span>Nghe mẫu</span>
+              </button>
+            ` : ''}
+          </div>
+          <div class="w-full h-1.5 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden">
+            <div class="h-full ${barCls} rounded-full transition-all duration-300" style="width:${score}%"></div>
+          </div>
+          ${summary ? `<p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(summary)}</p>` : ''}
+          ${heard ? `
+            <div class="text-[11px] sm:text-xs opacity-85">
+              <span class="font-semibold">AI nghe được:</span>
+              <span class="font-medium">${escapeHtml(heard)}</span>
+            </div>
+          ` : ''}
+          ${errors.length > 0 ? `
+            <div class="space-y-2 pt-1.5 border-t border-black/10 dark:border-white/10">
+              <div class="text-[11px] font-bold uppercase tracking-wider opacity-80">Lỗi cần sửa (${errors.length}):</div>
+              <div class="space-y-1.5">
+                ${errors.map(err => {
+                  const word = String(err.word || '').trim();
+                  const py = String(err.pinyin || '').trim();
+                  const errType = String(err.errorType || 'Phát âm').trim();
+                  const issue = String(err.issue || '').trim();
+                  const fix = String(err.fix || '').trim();
+                  return `
+                    <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-black/5 dark:border-white/10 space-y-1 text-xs">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${word ? `<span class="font-hanzi text-base font-bold text-slate-900 dark:text-white">${escapeHtml(word)}</span>` : ''}
+                        ${py ? `<span class="font-semibold">${typeof renderColoredPinyin === 'function' ? renderColoredPinyin(py) : escapeHtml(py)}</span>` : ''}
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">${escapeHtml(errType)}</span>
+                      </div>
+                      ${issue ? `<div class="text-slate-700 dark:text-slate-200"><strong class="text-rose-600 dark:text-rose-400">Lỗi:</strong> ${escapeHtml(issue)}</div>` : ''}
+                      ${fix ? `<div class="text-slate-700 dark:text-slate-200"><strong class="text-emerald-700 dark:text-emerald-400">Cách sửa:</strong> ${escapeHtml(fix)}</div>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : (isGood ? `
+            <div class="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 pt-1">
+              <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+              <span>Không phát hiện lỗi thanh điệu hay thanh mẫu/vận mẫu đáng kể!</span>
+            </div>
+          ` : '')}
+          ${tip ? `
+            <div class="text-[11px] sm:text-xs p-2 rounded-lg bg-white/60 dark:bg-slate-900/50 border border-black/5 dark:border-white/10">
+              <strong>Mẹo luyện thêm:</strong> ${escapeHtml(tip)}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function restorePronounceButton(session) {
+      if (!session || !session.buttonEl) return;
+      const btn = session.buttonEl;
+      btn.classList.remove('pronounce-recording');
+      btn.disabled = false;
+      if (session.origHtml !== undefined) {
+        btn.innerHTML = session.origHtml;
+      }
+      if (session.origTitle !== undefined) {
+        btn.title = session.origTitle;
+      }
+      window.lucide?.createIcons({ root: btn });
+    }
+
+    function stopActivePronunciationRecording(cancel = false) {
+      const session = activePronounceSession;
+      if (!session) return;
+      session.cancelled = Boolean(cancel);
+      if (session.timerInterval) {
+        clearInterval(session.timerInterval);
+        session.timerInterval = null;
+      }
+      if (session.maxTimeout) {
+        clearTimeout(session.maxTimeout);
+        session.maxTimeout = null;
+      }
+      if (cancel) {
+        activePronounceSession = null;
+        restorePronounceButton(session);
+      }
+      try {
+        if (session.recorder && session.recorder.state !== 'inactive') {
+          session.recorder.stop();
+        }
+      } catch (_) {}
+      if (cancel && session.stream) {
+        session.stream.getTracks().forEach(t => {
+          try { t.stop(); } catch (_) {}
+        });
+      }
+    }
+
+    async function toggleAIPronunciationPractice({ targetText, pinyin = '', meaning = '', buttonEl, resultEl, compact = false }) {
+      const cleanTarget = String(targetText || '').trim();
+      if (!cleanTarget) {
+        showToast('Không có văn bản tiếng Trung mẫu để chấm phát âm.', 'info');
+        return;
+      }
+
+      // Nếu đang ghi âm chính nút này -> dừng để gửi AI chấm
+      if (activePronounceSession && activePronounceSession.buttonEl === buttonEl) {
+        stopActivePronunciationRecording(false);
+        return;
+      }
+
+      // Nếu đang ghi âm ở nút khác -> hủy phiên cũ
+      if (activePronounceSession) {
+        stopActivePronunciationRecording(true);
+      }
+
+      // Kiểm tra Gemini API Key trước khi thu âm
+      const geminiKey = typeof getGeminiApiKey === 'function' ? getGeminiApiKey() : '';
+      if (!geminiKey) {
+        const msg = 'Tính năng AI chấm phát âm cần Google AI Studio (Gemini) API Key. Vui lòng kiểm tra và nhập Gemini API Key trong "Cài đặt API Key".';
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.innerHTML = renderPronunciationErrorHtml(msg, true);
+          window.lucide?.createIcons({ root: resultEl });
+        }
+        showToast('Chưa có Gemini API Key! Vui lòng kiểm tra Cài đặt API Key.', 'error');
+        return;
+      }
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') {
+        const msg = 'Trình duyệt của bạn không hỗ trợ thu âm trực tiếp (getUserMedia / MediaRecorder). Hãy dùng Chrome, Edge hoặc Safari bản mới nhất.';
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.innerHTML = renderPronunciationErrorHtml(msg, false);
+          window.lucide?.createIcons({ root: resultEl });
+        } else {
+          showToast(msg, 'error');
+        }
+        return;
+      }
+
+      const origHtml = buttonEl ? buttonEl.innerHTML : '';
+      const origTitle = buttonEl ? buttonEl.title : '';
+
+      let stream = null;
+      try {
+        if (buttonEl) {
+          buttonEl.disabled = true;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        if (buttonEl) buttonEl.disabled = false;
+        const name = err?.name || '';
+        const msg = (name === 'NotAllowedError' || name === 'PermissionDeniedError')
+          ? 'Bạn chưa cấp quyền Micro cho trình duyệt. Hãy cho phép truy cập Micro trên thanh địa chỉ rồi thử lại.'
+          : (name === 'NotFoundError' || name === 'DevicesNotFoundError')
+            ? 'Không tìm thấy thiết bị Micro trên máy của bạn.'
+            : `Không thể truy cập Micro: ${err?.message || name || 'Lỗi không xác định'}.`;
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.innerHTML = renderPronunciationErrorHtml(msg, false);
+          window.lucide?.createIcons({ root: resultEl });
+        } else {
+          showToast(msg, 'error');
+        }
+        return;
+      }
+
+      const preferredMime = pickSupportedAudioMimeType();
+      let recorder = null;
+      try {
+        recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+      } catch (_) {
+        recorder = new MediaRecorder(stream);
+      }
+
+      const chunks = [];
+      const startedAt = Date.now();
+      const session = {
+        recorder,
+        stream,
+        buttonEl,
+        resultEl,
+        origHtml,
+        origTitle,
+        compact,
+        cancelled: false,
+        timerInterval: null,
+        maxTimeout: null
+      };
+      activePronounceSession = session;
+
+      const updateRecordingButtonUI = () => {
+        if (!buttonEl || activePronounceSession !== session) return;
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        const mm = Math.floor(secs / 60);
+        const ss = String(secs % 60).padStart(2, '0');
+        const waveHtml = `<span class="soundwave-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></span>`;
+        buttonEl.innerHTML = compact
+          ? `${waveHtml}`
+          : `${waveHtml}<span>Dừng &amp; chấm (${mm}:${ss})</span>`;
+      };
+
+      if (buttonEl) {
+        buttonEl.disabled = false;
+        buttonEl.classList.add('pronounce-recording');
+        buttonEl.title = 'Bấm lần nữa để dừng và gửi AI chấm phát âm';
+        updateRecordingButtonUI();
+      }
+      if (resultEl) {
+        resultEl.classList.remove('hidden');
+        resultEl.innerHTML = `
+          <div class="rounded-xl p-3 bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2 text-left animate-fade-in">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping shrink-0"></span>
+            <span>Đang ghi âm... Hãy đọc rõ ràng câu/từ mẫu rồi bấm lại nút micro để AI chấm thanh điệu.</span>
+          </div>
+        `;
+      }
+
+      session.timerInterval = setInterval(updateRecordingButtonUI, 500);
+      session.maxTimeout = setTimeout(() => {
+        if (activePronounceSession === session) {
+          stopActivePronunciationRecording(false);
+        }
+      }, 20000);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onerror = () => {
+        if (activePronounceSession === session) activePronounceSession = null;
+        if (session.timerInterval) clearInterval(session.timerInterval);
+        if (session.maxTimeout) clearTimeout(session.maxTimeout);
+        stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        restorePronounceButton(session);
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.innerHTML = renderPronunciationErrorHtml('Đã xảy ra lỗi khi ghi âm. Vui lòng thử lại.', false);
+          window.lucide?.createIcons({ root: resultEl });
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (session.timerInterval) clearInterval(session.timerInterval);
+        if (session.maxTimeout) clearTimeout(session.maxTimeout);
+        stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        if (activePronounceSession === session) activePronounceSession = null;
+
+        if (session.cancelled) {
+          return;
+        }
+
+        const durationMs = Date.now() - startedAt;
+        const mimeType = recorder.mimeType || preferredMime || 'audio/webm';
+        const audioBlob = new Blob(chunks, { type: mimeType });
+
+        if (durationMs < 350 || audioBlob.size < 200) {
+          restorePronounceButton(session);
+          if (resultEl) {
+            resultEl.classList.remove('hidden');
+            resultEl.innerHTML = renderPronunciationErrorHtml('Đoạn ghi âm quá ngắn. Hãy giữ nói rõ ràng ít nhất 1 giây rồi bấm dừng nhé!', false);
+            window.lucide?.createIcons({ root: resultEl });
+          }
+          return;
+        }
+
+        // Loading state while Gemini grades audio
+        if (buttonEl) {
+          buttonEl.classList.remove('pronounce-recording');
+          buttonEl.disabled = true;
+          buttonEl.innerHTML = compact
+            ? `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>`
+            : `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang chấm...</span>`;
+          window.lucide?.createIcons({ root: buttonEl });
+        }
+        if (resultEl) {
+          resultEl.classList.remove('hidden');
+          resultEl.innerHTML = `
+            <div class="rounded-xl p-3 bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs flex items-center gap-2 text-left animate-fade-in">
+              <i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i>
+              <span>Đang gửi âm thanh tới Gemini AI để phân tích thanh điệu &amp; phát âm...</span>
+            </div>
+          `;
+          window.lucide?.createIcons({ root: resultEl });
+        }
+
+        try {
+          const result = await gradePronunciationWithGemini(audioBlob, cleanTarget, {
+            mimeType,
+            pinyin,
+            meaning
+          });
+          if (resultEl) {
+            resultEl.classList.remove('hidden');
+            resultEl.innerHTML = renderPronunciationResultHtml(result, cleanTarget);
+            window.lucide?.createIcons({ root: resultEl });
+          }
+        } catch (err) {
+          const isKeyIssue = err?.code === 'NO_GEMINI_KEY' || err?.status === 400 || err?.status === 401 || err?.status === 403;
+          const errMsg = isKeyIssue
+            ? `${err.message} Vui lòng kiểm tra lại Gemini API Key trong "Cài đặt API Key".`
+            : `Không thể chấm phát âm (${err?.message || 'Lỗi kết nối'}). Vui lòng kiểm tra Gemini API Key trong cài đặt hoặc thử lại.`;
+          if (resultEl) {
+            resultEl.classList.remove('hidden');
+            resultEl.innerHTML = renderPronunciationErrorHtml(errMsg, true);
+            window.lucide?.createIcons({ root: resultEl });
+          }
+          showToast('Lỗi chấm phát âm AI — hãy kiểm tra Gemini API Key trong cài đặt.', 'error');
+        } finally {
+          restorePronounceButton(session);
+        }
+      };
+
+      recorder.start();
+    }
+
+

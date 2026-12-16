@@ -134,3 +134,50 @@ input:checked + .toggle-switch::after {
   max-width: 22rem;
   animation: fadeIn 0.25s ease-out forwards;
 }
+
+/* AI Pronunciation Recording Pulse & Soundwave */
+@keyframes pronouncePulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+.pronounce-recording {
+  background-color: #dc2626 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  animation: pronouncePulseRing 1.35s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.soundwave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.soundwave-bars span {
+  display: inline-block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: currentColor;
+  transform-origin: center;
+  animation: soundwaveBounce 0.85s ease-in-out infinite;
+}
+
+.soundwave-bars span:nth-child(1) { animation-delay: 0s; height: 55%; }
+.soundwave-bars span:nth-child(2) { animation-delay: 0.15s; height: 100%; }
+.soundwave-bars span:nth-child(3) { animation-delay: 0.3s; height: 70%; }
+.soundwave-bars span:nth-child(4) { animation-delay: 0.45s; height: 90%; }
+
+@keyframes soundwaveBounce {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.75; }
+  50% { transform: scaleY(1); opacity: 1; }
+}

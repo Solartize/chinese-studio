@@ -747,10 +747,22 @@
     }
 
     function renderQuizQuestion() {
+      if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       const q = state.quiz.questions[state.quiz.currentIndex];
       const total = state.quiz.questions.length;
       state.quiz.answered = false;
       state.quiz.currentCloze = state.quizFormat === 'cloze' ? buildClozeContext(q) : null;
+
+      const pronounceResEl = document.getElementById('quiz-pronounce-result');
+      if (pronounceResEl) {
+        pronounceResEl.innerHTML = '';
+        pronounceResEl.classList.add('hidden');
+      }
+      const pronounceWrap = document.getElementById('quiz-pronounce-wrap');
+      if (pronounceWrap) {
+        const showBeforeAnswer = state.quizFormat !== 'cloze' && state.quizDirection === 'zh-vi';
+        pronounceWrap.classList.toggle('hidden', !showBeforeAnswer);
+      }
 
       const modeLabels = {
         quick10: 'Quiz nhanh (10 từ)',
@@ -1135,6 +1147,7 @@
       renderCurrentQuizPinyin();
       const speakBtn = document.getElementById('btn-quiz-speak');
       if (speakBtn) speakBtn.classList.remove('hidden');
+      document.getElementById('quiz-pronounce-wrap')?.classList.remove('hidden');
 
       const useTyping = state.quizFormat !== 'cloze' && (state.quizFormat === 'typing' || state.vocab.length < 4);
       const cloze = state.quizFormat === 'cloze' ? state.quiz.currentCloze : null;
@@ -1194,6 +1207,7 @@
     function finishQuiz() {
       clearAutoNextTimer();
       stopQuizCountdown();
+      if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       state.quiz.active = false;
       document.getElementById('quiz-stage').classList.add('hidden');
       document.getElementById('flashcard-area')?.classList.add('hidden');
@@ -1249,6 +1263,7 @@
 function exitStudySession() {
   clearAutoNextTimer();
   stopQuizCountdown();
+  if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
   state.quiz.active = false;
   document.getElementById('quiz-stage')?.classList.add('hidden');
   document.getElementById('quiz-summary')?.classList.add('hidden');
@@ -1289,6 +1304,12 @@ function startFlashcardMode(pool, mode) {
 }
 
 function renderFlashcard() {
+  if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
+  const fcPronounceRes = document.getElementById('fc-pronounce-result');
+  if (fcPronounceRes) {
+    fcPronounceRes.innerHTML = '';
+    fcPronounceRes.classList.add('hidden');
+  }
   const idx = state.quiz.currentIndex;
   const total = state.quiz.questions.length;
   if (idx >= total) {

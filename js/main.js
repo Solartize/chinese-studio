@@ -1,5 +1,6 @@
 ﻿// ==================== MODULE: APP INITIALIZATION & EVENTS ====================
     function switchTab(tabName) {
+      if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       state.activeTab = tabName;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       const target = document.getElementById(`tab-${tabName}`);
@@ -338,10 +339,13 @@
       document.getElementById('btn-detail-mic')?.addEventListener('click', (e) => {
         const item = state.vocab.find(v => v.id === detailCurrentVocabId);
         if (!item) return;
-        startChineseSpeechRecognition({
-          targetHanzi: item.hanzi || '',
+        toggleAIPronunciationPractice({
+          targetText: item.hanzi || '',
+          pinyin: item.pinyin || '',
+          meaning: item.meaning || '',
           resultEl: document.getElementById('detail-speech-result'),
-          buttonEl: e.currentTarget
+          buttonEl: e.currentTarget,
+          compact: true
         });
       });
       document.getElementById('vocab-filter-pos').addEventListener('change', () => {
@@ -671,6 +675,22 @@
         if (!state.quiz.active) return;
         const q = state.quiz.questions[state.quiz.currentIndex];
         if (q?.hanzi) speakChinese(q.hanzi);
+      });
+      document.getElementById('btn-quiz-pronounce')?.addEventListener('click', (e) => {
+        if (!state.quiz.active) return;
+        const q = state.quiz.questions[state.quiz.currentIndex];
+        if (!q) return;
+        const cloze = state.quizFormat === 'cloze' ? state.quiz.currentCloze : null;
+        const targetText = (cloze && cloze.hasSentence && cloze.fullZh) ? cloze.fullZh : (q.hanzi || '');
+        const pinyin = (cloze && cloze.hasSentence) ? (cloze.pinyin || '') : (q.pinyin || '');
+        const meaning = (cloze && cloze.hasSentence && cloze.vi) ? cloze.vi : (q.meaning || '');
+        toggleAIPronunciationPractice({
+          targetText,
+          pinyin,
+          meaning,
+          resultEl: document.getElementById('quiz-pronounce-result'),
+          buttonEl: e.currentTarget
+        });
       });
       document.querySelectorAll('.quiz-format-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1147,8 +1167,15 @@
           const sIdx = parseInt(practiceMicBtn.getAttribute('data-practice-mic-idx'), 10);
           const sent = state.practice.activeSentences[sIdx];
           if (sent) {
-            startChineseSpeechRecognition({
-              targetHanzi: sent.zh || '',
+            const typedVal = (document.querySelector(`.practice-sent-input[data-sent-idx="${sIdx}"]`)?.value || '').trim();
+            const targetText = String(sent.zh || '').trim() || typedVal;
+            if (!targetText) {
+              showToast('Câu này chưa có mẫu tiếng Trung. Hãy nhập câu tiếng Trung của bạn trước rồi bấm luyện phát âm.', 'info');
+              return;
+            }
+            toggleAIPronunciationPractice({
+              targetText,
+              meaning: sent.vi || '',
               resultEl: document.getElementById(`practice-speech-fb-${sIdx}`),
               buttonEl: practiceMicBtn
             });
@@ -1189,6 +1216,18 @@
         e.stopPropagation();
         const item = state.quiz.questions[state.quiz.currentIndex];
         if (item?.hanzi) speakChinese(item.hanzi);
+      });
+      document.getElementById('btn-fc-pronounce')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const item = state.quiz.questions[state.quiz.currentIndex];
+        if (!item) return;
+        toggleAIPronunciationPractice({
+          targetText: item.hanzi || '',
+          pinyin: item.pinyin || '',
+          meaning: item.meaning || '',
+          resultEl: document.getElementById('fc-pronounce-result'),
+          buttonEl: e.currentTarget
+        });
       });
       document.getElementById('btn-fc-again')?.addEventListener('click', () => gradeFlashcard('again'));
       document.getElementById('btn-fc-hard')?.addEventListener('click', () => gradeFlashcard('hard'));

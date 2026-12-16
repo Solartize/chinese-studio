@@ -44,7 +44,7 @@
   <!-- HanziWriter for Stroke Order Animation -->
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=20261208_2" />
+  <link rel="stylesheet" href="style.css?v=20261216_1" />
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
 
@@ -1049,6 +1049,15 @@
           </div>
         </div>
 
+        <!-- AI Pronunciation Practice (Flashcard) -->
+        <div id="fc-pronounce-wrap" class="max-w-lg mx-auto w-full flex flex-col items-center gap-2.5">
+          <button id="btn-fc-pronounce" type="button" title="Thu âm giọng đọc để AI chấm thanh điệu &amp; phát âm" class="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm font-semibold transition inline-flex items-center gap-2">
+            <i data-lucide="mic" class="w-4 h-4"></i>
+            <span>Luyện phát âm</span>
+          </button>
+          <div id="fc-pronounce-result" class="hidden w-full"></div>
+        </div>
+
         <div id="fc-actions" class="hidden flex flex-wrap items-center justify-center gap-2.5">
           <button id="btn-fc-again" type="button" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
             <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
@@ -1111,6 +1120,14 @@
           </div>
           <div id="quiz-pinyin" class="text-lg text-blue-600 dark:text-blue-400 font-medium min-h-[28px]"></div>
           <div id="quiz-note" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 min-h-[20px]"></div>
+          <!-- AI Pronunciation Practice (Quiz Card) -->
+          <div id="quiz-pronounce-wrap" class="max-w-lg mx-auto pt-1 flex flex-col items-center gap-2.5">
+            <button id="btn-quiz-pronounce" type="button" title="Thu âm giọng đọc để AI chấm thanh điệu &amp; phát âm" class="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm font-semibold transition inline-flex items-center gap-2">
+              <i data-lucide="mic" class="w-4 h-4"></i>
+              <span>Luyện phát âm</span>
+            </button>
+            <div id="quiz-pronounce-result" class="hidden w-full"></div>
+          </div>
         </div>
 
         <!-- Multiple Choice Options -->
@@ -1567,7 +1584,7 @@
           <button id="btn-detail-speak" type="button" title="Nghe phát âm" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition">
             <i data-lucide="volume-2" class="w-5 h-5"></i>
           </button>
-          <button id="btn-detail-mic" type="button" title="Luyện đọc tiếng Trung (Speech-to-Text)" class="p-2 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
+          <button id="btn-detail-mic" type="button" title="Luyện phát âm với AI (chấm thanh điệu)" class="p-2 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200/80 dark:border-rose-800/70 transition">
             <i data-lucide="mic" class="w-5 h-5"></i>
           </button>
         </div>
@@ -1579,7 +1596,7 @@
       <div class="space-y-1">
         <div id="detail-pinyin" class="text-base font-semibold text-blue-600 dark:text-blue-400"></div>
         <div id="detail-meaning" class="text-lg font-bold text-slate-800 dark:text-slate-100"></div>
-        <div id="detail-speech-result" class="hidden text-xs rounded-xl px-3 py-2 mt-1.5"></div>
+        <div id="detail-speech-result" class="hidden mt-2"></div>
       </div>
 
       <div id="detail-badges" class="flex flex-wrap items-center gap-1.5"></div>
@@ -1769,12 +1786,12 @@
 
   <!-- ==================== APPLICATION MODULES ==================== -->
   <script src="js/storage.js?v=20261214_1"></script>
-  <script src="js/ai.js?v=20261214_2"></script>
+  <script src="js/ai.js?v=20261216_1"></script>
   <script src="js/vocab.js?v=20261214_1"></script>
-  <script src="js/quiz.js?v=20261214_1"></script>
+  <script src="js/quiz.js?v=20261216_1"></script>
   <script src="js/handwriting.js?v=20261214_1"></script>
-  <script src="js/grammar.js?v=20261214_1"></script>
+  <script src="js/grammar.js?v=20261216_1"></script>
   <script src="js/modals.js?v=20261214_1"></script>
-  <script src="js/main.js?v=20261214_1"></script>
+  <script src="js/main.js?v=20261216_1"></script>
 </body>
 </html>

@@ -763,6 +763,7 @@
     }
 
     function renderPracticeSentences() {
+      if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       const container = document.getElementById('practice-sentences-list');
       const customInp = document.getElementById('practice-custom-sentence-input');
       const customFb = document.getElementById('practice-custom-sentence-feedback');
@@ -799,14 +800,9 @@
           : '';
         return `
         <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
-          <div class="flex items-start justify-between gap-2.5">
-            <div class="flex items-start gap-2.5">
-              <span class="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
-              <p class="text-sm sm:text-base font-medium text-slate-800 dark:text-slate-100">${escapeHtml(s.vi)}</p>
-            </div>
-            <button type="button" data-practice-mic-idx="${idx}" title="Luyện đọc câu tiếng Trung (Speech-to-Text)" class="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition shrink-0">
-              <i data-lucide="mic" class="w-4 h-4"></i>
-            </button>
+          <div class="flex items-start gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+            <p class="text-sm sm:text-base font-medium text-slate-800 dark:text-slate-100">${escapeHtml(s.vi)}</p>
           </div>
           ${mixedHintHtml}
           ${state.practice.practiceMode === 'scramble' && s.zh ? `
@@ -818,7 +814,21 @@
             <input type="text" data-sent-idx="${idx}" placeholder="${state.practice.practiceMode === 'scramble' ? 'Câu này chưa có đáp án mẫu để ghép, hãy tự gõ tiếng Trung...' : 'Nhập câu dịch tiếng Trung của bạn...'}" class="practice-sent-input w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-hanzi text-base focus:outline-none focus:ring-2 focus:ring-blue-500" />
             ${hintsHtml}
           `}
-          <div id="practice-speech-fb-${idx}" class="hidden rounded-xl px-3 py-2 text-xs"></div>
+          <div class="space-y-2 pt-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-practice-mic-idx="${idx}" title="Thu âm giọng đọc câu tiếng Trung để AI chấm thanh điệu &amp; phát âm" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+                <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                <span>Luyện phát âm</span>
+              </button>
+              ${s.zh ? `
+                <button type="button" data-speak-text="${escapeHtml(s.zh)}" title="Nghe câu mẫu tiếng Trung" class="px-2.5 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/70 text-xs font-medium transition inline-flex items-center gap-1 shrink-0">
+                  <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                  <span>Nghe mẫu</span>
+                </button>
+              ` : ''}
+            </div>
+            <div id="practice-speech-fb-${idx}" class="hidden"></div>
+          </div>
           <div id="practice-sent-fb-${idx}" class="hidden rounded-xl p-3 text-xs sm:text-sm space-y-1"></div>
         </div>`;
       }).join('');
@@ -829,6 +839,7 @@
           if (s.zh) renderSingleScrambleBox(idx);
         });
       }
+      window.lucide?.createIcons({ root: container });
     }
 
     async function handlePracticeCheck() {
