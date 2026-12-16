@@ -1776,15 +1776,21 @@
           </select>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <button id="btn-cloud-push" type="button" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
-            <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-            <span>Đẩy lên Cloud</span>
-          </button>
-          <button id="btn-cloud-pull" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
-            <i data-lucide="cloud-download" class="w-4 h-4"></i>
-            <span>Kéo từ Cloud về</span>
-          </button>
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 px-0.5">
+            <i data-lucide="clock" class="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500"></i>
+            <span id="cloud-last-sync-time">Chưa đồng bộ lần nào</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button id="btn-cloud-push" type="button" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+              <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+              <span>Đẩy lên Cloud</span>
+            </button>
+            <button id="btn-cloud-pull" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+              <i data-lucide="cloud-download" class="w-4 h-4"></i>
+              <span>Kéo từ Cloud về</span>
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -1868,7 +1874,7 @@
   </div>
 
   <!-- ==================== APPLICATION MODULES ==================== -->
-  <script src="js/storage.js?v=20261216_3"></script>
+  <script src="js/storage.js?v=20261216_4"></script>
   <script src="js/ai.js?v=20261216_2"></script>
   <script src="js/vocab.js?v=20261214_1"></script>
   <script src="js/quiz.js?v=20261216_2"></script>

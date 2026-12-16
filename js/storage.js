@@ -22,6 +22,7 @@
     const STORAGE_KEY_BACKEND_PIN = 'hanzi_studio_backend_pin_v1';
     const STORAGE_KEY_LOCAL_UPDATED_AT = 'hanzi_studio_local_updated_at_v1';
     const STORAGE_KEY_LAST_CLOUD_SYNC = 'hanzi_studio_last_cloud_sync_v1';
+    const STORAGE_KEY_LAST_SYNC_TIME = 'chinese_last_sync_time';
     const SYNC_APP_ID = 'chinese';
     const SYNC_CLOCK_SKEW_MS = 5000;
     const OPENROUTER_MODELS_CACHE_KEY = 'hanzi_studio_openrouter_free_models_v1';
@@ -723,6 +724,33 @@
       }
     }
 
+    function formatLastSyncTime(date = new Date()) {
+      const d = date instanceof Date ? date : new Date(date);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    function getLastSyncTimeDisplay() {
+      return (localStorage.getItem(STORAGE_KEY_LAST_SYNC_TIME) || '').trim();
+    }
+
+    function updateLastSyncTimeUI() {
+      const el = document.getElementById('cloud-last-sync-time');
+      if (!el) return;
+      const saved = getLastSyncTimeDisplay();
+      el.textContent = saved ? `Đồng bộ lần cuối: ${saved}` : 'Chưa đồng bộ lần nào';
+    }
+
+    function saveLastSyncTimeDisplay(date = new Date()) {
+      const formatted = formatLastSyncTime(date);
+      if (formatted) {
+        localStorage.setItem(STORAGE_KEY_LAST_SYNC_TIME, formatted);
+      }
+      updateLastSyncTimeUI();
+      return formatted;
+    }
+
     function buildSyncSnapshotPayload(nowIso = new Date().toISOString()) {
       return {
         version: 1,
@@ -906,6 +934,7 @@
       if (cloudClearBtn) {
         cloudClearBtn.classList.toggle('hidden', !backendUrl && !backendPin);
       }
+      updateLastSyncTimeUI();
       if (statusBox) {
         if (token && gistId) {
           statusBox.textContent = `Đã cấu hình Token & Gist ID (${gistId.slice(0, 8)}...). Sẵn sàng đồng bộ 2 chiều.`;
@@ -1128,6 +1157,7 @@
         const syncedTs = extractSyncTimestamp(resData) || nowMs;
         setLocalUpdatedAt(syncedTs);
         setLastCloudSyncAt(syncedTs);
+        saveLastSyncTimeDisplay(new Date());
         localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(Date.now()));
         localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
         saveBackendConfig(url, pin);
@@ -1217,6 +1247,7 @@
           }
           setLocalUpdatedAt(nextLocalTs);
           setLastCloudSyncAt(remoteTs || now);
+          saveLastSyncTimeDisplay(new Date());
           localStorage.setItem(STORAGE_KEY_LAST_BACKUP, String(now));
           localStorage.setItem(STORAGE_KEY_UNBACKED_COUNT, '0');
           updateBackupReminderUI();
