@@ -714,6 +714,19 @@
       return parseSyncTimestamp(obj.updatedAt) || parseSyncTimestamp(obj.exportedAt) || 0;
     }
 
+    function unwrapCloudSyncResponse(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      if (raw.exists === false) return null;
+      if ('data' in raw) {
+        if (!raw.data || typeof raw.data !== 'object' || Array.isArray(raw.data)) return null;
+        return {
+          ...raw.data,
+          updatedAt: raw.data.updatedAt || raw.updatedAt || null
+        };
+      }
+      return raw;
+    }
+
     function formatSyncTime(ts) {
       if (!ts) return 'chưa có';
       try {
@@ -917,7 +930,8 @@
           return { pulled: false, changed: false };
         }
 
-        const parsed = await res.json().catch(() => null);
+        const rawParsed = await res.json().catch(() => null);
+        const parsed = unwrapCloudSyncResponse(rawParsed);
         if (!parsed || typeof parsed !== 'object') {
           return { pulled: false, changed: false };
         }
@@ -1156,8 +1170,9 @@
           }
           if (checkRes.ok) {
             saveBackendConfig(url, pin);
-            const remoteData = await checkRes.json().catch(() => null);
-            const remoteTs = extractSyncTimestamp(remoteData);
+            const rawRemoteData = await checkRes.json().catch(() => null);
+            const remoteData = unwrapCloudSyncResponse(rawRemoteData);
+            const remoteTs = extractSyncTimestamp(remoteData) || extractSyncTimestamp(rawRemoteData);
             const hasRemoteContent = Boolean(
               remoteData && (
                 (Array.isArray(remoteData.vocab) && remoteData.vocab.length > 0) ||
@@ -1266,7 +1281,8 @@
         const urlInput = document.getElementById('cloud-backend-url-input');
         if (urlInput) urlInput.value = url;
 
-        const parsed = await res.json().catch(() => null);
+        const rawParsed = await res.json().catch(() => null);
+        const parsed = unwrapCloudSyncResponse(rawParsed);
         if (!parsed || typeof parsed !== 'object' || Object.keys(parsed).length === 0) {
           showToast('Chưa có dữ liệu đồng bộ trên Cloud.', 'info');
           return;
