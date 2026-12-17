@@ -918,13 +918,13 @@
       }
       if (filledItems.length === 0) return;
 
-      if (!hasAnyAIApiKey()) {
+      if (!hasBackendConfig()) {
         if (isMixed) {
           gradeMixedPracticeLocally(filledItems);
         } else {
           gradePracticeLocally(g, filledItems);
         }
-        showToast('Chưa có API Key — đã chuyển sang Chấm nhanh cục bộ.', 'info');
+        showToast('Chưa cấu hình Backend Cloud Run — đã chuyển sang Chấm nhanh cục bộ.', 'info');
         return;
       }
 

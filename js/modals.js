@@ -15,7 +15,7 @@
             </div>
             <div>
               <h3 class="font-semibold text-slate-900 dark:text-white">Gói Khởi đầu HSK 1–3 (Offline)</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Nạp nhanh bộ từ vựng &amp; ngữ pháp chuẩn hóa kèm câu ví dụ mà không cần API Key. Các mục đã có sẽ được bỏ qua tự động.</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Nạp nhanh bộ từ vựng &amp; ngữ pháp chuẩn hóa kèm câu ví dụ mà không cần kết nối AI. Các mục đã có sẽ được bỏ qua tự động.</p>
             </div>
           </div>
           <button id="btn-starter-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
