@@ -167,21 +167,9 @@
               <i data-lucide="book-open-text" class="w-4 h-4"></i>
               <span>Tạo đoạn hội thoại từ các từ đã học</span>
             </button>
-            <button id="btn-open-starter-packs" type="button" class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
-              <i data-lucide="package-plus" class="w-4 h-4"></i>
-              <span>Nạp gói HSK mẫu</span>
-            </button>
-            <button id="btn-open-ai-topic" type="button" class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200 dark:border-violet-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
-              <i data-lucide="wand-2" class="w-4 h-4"></i>
-              <span>AI tạo bộ chủ đề</span>
-            </button>
             <button id="btn-ai-extract-vocab" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
               <i data-lucide="sparkles" class="w-4 h-4"></i>
               <span>AI nhập từ đoạn văn</span>
-            </button>
-            <button id="btn-quick-json-modal" type="button" class="px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 border border-teal-200 dark:border-teal-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
-              <i data-lucide="file-json" class="w-4 h-4"></i>
-              <span>Import / Tạo JSON nhanh</span>
             </button>
             <button id="btn-bulk-import" type="button" class="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
               <i data-lucide="list-plus" class="w-4 h-4"></i>
@@ -1379,13 +1367,9 @@
 
           <div id="practice-sentences-list" class="space-y-4"></div>
 
-          <!-- Submit / Grade Button -->
+          <!-- Actions -->
           <div class="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2.5">
-              <button id="btn-practice-check" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
-                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                <span>Kiểm tra đáp án</span>
-              </button>
               <button id="btn-practice-quick-learned" type="button" class="px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="check" class="w-4 h-4"></i>
                 <span>Đánh dấu cấu trúc này là Đã học</span>
@@ -1404,22 +1388,6 @@
               <button type="button" data-grammar-srs="easy" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">Dễ (≥7 ngày)</button>
             </div>
           </div>
-        </div>
-
-        <!-- Part 3: Free Sentence Creation with AI -->
-        <div id="practice-custom-sentence-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-3">
-          <div>
-            <span class="inline-block text-xs font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-1">Phần 3 • Tự đặt câu tự do với cấu trúc này</span>
-            <p class="text-sm text-slate-500 dark:text-slate-400">Viết 1 câu tiếng Trung của riêng bạn áp dụng cấu trúc đang ôn để AI kiểm tra và gợi ý tự nhiên hơn.</p>
-          </div>
-          <div class="flex flex-col sm:flex-row gap-2.5">
-            <input id="practice-custom-sentence-input" type="text" placeholder="Nhập câu tiếng Trung tự đặt của bạn..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 font-hanzi text-base focus:outline-none focus:ring-2 focus:ring-violet-500" />
-            <button id="btn-practice-ai-grade-custom" type="button" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2 shrink-0">
-              <i data-lucide="sparkles" class="w-4 h-4"></i>
-              <span>AI chấm câu tự đặt</span>
-            </button>
-          </div>
-          <div id="practice-custom-sentence-feedback" class="hidden rounded-xl p-3.5 text-xs sm:text-sm space-y-1.5"></div>
         </div>
       </div>
 
@@ -1515,60 +1483,8 @@
     </div>
   </div>
 
-  <!-- ==================== STARTER PACKS, TOPIC & QUICK JSON MODALS (Injected by js/modals.js) ==================== -->
+  <!-- ==================== TOPIC MANAGEMENT MODAL (Injected by js/modals.js) ==================== -->
   <div id="dynamic-modals-root"></div>
-
-  <!-- ==================== AI TOPIC DECK MODAL ==================== -->
-  <div id="ai-topic-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full p-6 shadow-xl space-y-4 animate-fade-in max-h-[90vh] flex flex-col">
-      <div class="flex items-start justify-between gap-3 shrink-0">
-        <div class="flex items-start gap-3">
-          <div class="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
-            <i data-lucide="wand-2" class="w-5 h-5"></i>
-          </div>
-          <div>
-            <h3 class="font-semibold text-slate-900 dark:text-white">AI tạo bộ từ & ngữ pháp theo Chủ đề</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Nhập chủ đề giao tiếp bất kỳ, AI sẽ tạo bộ từ vựng kèm cấu trúc ngữ pháp liên quan để bạn lưu vào kho.</p>
-          </div>
-        </div>
-        <button id="btn-ai-topic-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 shrink-0">
-        <input id="ai-topic-name" type="text" placeholder="VD: Đi khám bệnh, Đặt khách sạn..." class="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
-        <select id="ai-topic-hsk" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500">
-          <option value="HSK 1">HSK 1</option>
-          <option value="HSK 2">HSK 2</option>
-          <option value="HSK 3" selected>HSK 3</option>
-          <option value="HSK 4">HSK 4</option>
-          <option value="HSK 5">HSK 5</option>
-          <option value="HSK 6">HSK 6</option>
-        </select>
-        <select id="ai-topic-count" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500">
-          <option value="8" selected>8 từ + 2 mẫu câu</option>
-          <option value="12">12 từ + 2 mẫu câu</option>
-        </select>
-      </div>
-
-      <div id="ai-topic-results-wrapper" class="hidden flex-1 overflow-y-auto space-y-3 border border-slate-200 dark:border-slate-800 rounded-xl p-3 bg-slate-50/50 dark:bg-slate-800/30">
-        <div id="ai-topic-summary" class="text-xs font-medium text-slate-600 dark:text-slate-300 pb-1 border-b border-slate-200 dark:border-slate-700"></div>
-        <div id="ai-topic-results" class="space-y-2"></div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 shrink-0">
-        <button id="btn-ai-topic-run" type="button" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition flex items-center gap-1.5">
-          <i data-lucide="sparkles" class="w-4 h-4"></i>
-          <span>Tạo bộ học bằng AI</span>
-        </button>
-        <div class="flex items-center gap-2">
-          <button id="btn-ai-topic-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Đóng</button>
-          <button id="btn-ai-topic-save" type="button" class="hidden px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">Lưu mục đã chọn</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- ==================== VOCAB DETAIL & STROKE ORDER MODAL ==================== -->
   <div id="vocab-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1741,13 +1657,13 @@
   </div>
 
   <!-- ==================== APPLICATION MODULES ==================== -->
-  <script src="js/storage.js?v=20261217_3"></script>
-  <script src="js/ai.js?v=20261217_1"></script>
-  <script src="js/vocab.js?v=20261214_1"></script>
-  <script src="js/quiz.js?v=20261216_2"></script>
+  <script src="js/storage.js?v=20261218_1"></script>
+  <script src="js/ai.js?v=20261218_1"></script>
+  <script src="js/vocab.js?v=20261218_1"></script>
+  <script src="js/quiz.js?v=20261218_1"></script>
   <script src="js/handwriting.js?v=20261214_1"></script>
-  <script src="js/grammar.js?v=20261217_1"></script>
-  <script src="js/modals.js?v=20261217_1"></script>
-  <script src="js/main.js?v=20261217_3"></script>
+  <script src="js/grammar.js?v=20261218_1"></script>
+  <script src="js/modals.js?v=20261218_1"></script>
+  <script src="js/main.js?v=20261218_1"></script>
 </body>
 </html>

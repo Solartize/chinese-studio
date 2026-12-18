@@ -169,6 +169,21 @@
       state.selectedGrammarIds.forEach(id => {
         if (!existingIds.has(id)) state.selectedGrammarIds.delete(id);
       });
+
+      // Preserve open AI check inputs & feedback boxes across re-renders
+      const preservedAIFeedback = new Map();
+      const preservedAIInputs = new Map();
+      state.expandedGrammarAICheckIds.forEach(id => {
+        const fbEl = document.getElementById(`grammar-ai-feedback-${id}`);
+        if (fbEl && !fbEl.classList.contains('hidden') && fbEl.innerHTML.trim()) {
+          preservedAIFeedback.set(id, { html: fbEl.innerHTML, className: fbEl.className });
+        }
+        const inpEl = document.getElementById(`grammar-ai-input-${id}`);
+        if (inpEl && inpEl.value) {
+          preservedAIInputs.set(id, inpEl.value);
+        }
+      });
+
       const filtered = getFilteredGrammarList();
 
       if (filtered.length === 0) {
@@ -282,6 +297,19 @@
           </div>
         `;
       }).join('');
+
+      preservedAIInputs.forEach((val, id) => {
+        const inpEl = document.getElementById(`grammar-ai-input-${id}`);
+        if (inpEl) inpEl.value = val;
+      });
+      preservedAIFeedback.forEach((snap, id) => {
+        const fbEl = document.getElementById(`grammar-ai-feedback-${id}`);
+        if (fbEl) {
+          fbEl.className = snap.className;
+          fbEl.innerHTML = snap.html;
+        }
+      });
+
       updateGrammarProgressStats();
       updateGrammarToggleAllFormulasBtn(filtered);
       updateGrammarBulkBar(filtered);
@@ -458,11 +486,15 @@
     // 8. TAB 4: ÔN TẬP NGỮ PHÁP (GRAMMAR PRACTICE)
     // =========================================================================
     window.practiceGrammarById = function(id) {
+      const isSameLoaded = !state.practice.isMixed && state.practice.loadedGrammarId === id && state.practice.currentGrammarId === id;
       state.practice.currentGrammarId = id;
+      if (!isSameLoaded) {
+        state.practice.isMixed = false;
+      }
       switchTab('practice');
     };
 
-    function renderPracticeSelector() {
+    function renderPracticeSelector(options = {}) {
       const select = document.getElementById('practice-select');
       const workspace = document.getElementById('practice-workspace');
       const empty = document.getElementById('practice-empty');
@@ -471,6 +503,7 @@
         workspace.classList.add('hidden');
         empty.classList.remove('hidden');
         select.innerHTML = '<option value="">Chưa có ngữ pháp</option>';
+        state.practice.loadedGrammarId = null;
         return;
       }
 
@@ -486,6 +519,27 @@
         state.practice.currentGrammarId = state.grammar[0].id;
       }
       select.value = state.practice.currentGrammarId;
+
+      if (!options.forceReload && state.practice.isMixed && Array.isArray(state.practice.activeSentences) && state.practice.activeSentences.length > 0) {
+        return;
+      }
+
+      const isSameGrammarActive =
+        !state.practice.isMixed &&
+        state.practice.loadedGrammarId === state.practice.currentGrammarId &&
+        (state.practice.hasUnsavedAI || (Array.isArray(state.practice.activeSentences) && state.practice.activeSentences.length > 0));
+
+      if (!options.forceReload && isSameGrammarActive) {
+        const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
+        if (g) {
+          document.getElementById('practice-grammar-name').textContent = g.name;
+          document.getElementById('practice-grammar-note').textContent = g.note || '';
+          updatePracticeLearnedBtn(g);
+          updatePracticeSaveAIButton();
+        }
+        return;
+      }
+
       loadPracticeSession(state.practice.currentGrammarId);
     }
 
@@ -625,6 +679,7 @@
       state.practice.isMixed = false;
       state.practice.mixedItems = [];
       state.practice.currentGrammarId = grammarId;
+      state.practice.loadedGrammarId = grammarId;
       state.practice.activeSentences = customSentences
         ? customSentences.slice(0, 5)
         : (g.sentences || []).slice(0, 5);
@@ -633,7 +688,6 @@
       }
 
       document.getElementById('practice-formula-card')?.classList.remove('hidden');
-      document.getElementById('practice-custom-sentence-card')?.classList.remove('hidden');
       document.getElementById('btn-practice-ai-refresh')?.classList.remove('hidden');
       document.getElementById('btn-practice-toggle-learned')?.classList.remove('hidden');
 
@@ -645,7 +699,7 @@
       const formulaInput = document.getElementById('practice-formula-input');
       formulaInput.value = '';
       document.getElementById('practice-formula-feedback').classList.add('hidden');
-      document.getElementById('practice-srs-rating-bar')?.classList.add('hidden');
+      document.getElementById('practice-srs-rating-bar')?.classList.remove('hidden');
 
       renderPracticeSentences();
     }
@@ -710,13 +764,13 @@
 
       state.practice.isMixed = true;
       state.practice.mixedItems = mixedItems;
+      state.practice.loadedGrammarId = null;
       state.practice.activeSentences = mixedItems.map(m => m.sentence);
       state.practice.hasUnsavedAI = false;
 
       document.getElementById('practice-empty')?.classList.add('hidden');
       document.getElementById('practice-workspace')?.classList.remove('hidden');
       document.getElementById('practice-formula-card')?.classList.add('hidden');
-      document.getElementById('practice-custom-sentence-card')?.classList.add('hidden');
       document.getElementById('btn-practice-ai-refresh')?.classList.add('hidden');
       document.getElementById('btn-practice-save-ai')?.classList.add('hidden');
       document.getElementById('btn-practice-toggle-learned')?.classList.add('hidden');
@@ -765,13 +819,6 @@
     function renderPracticeSentences() {
       if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
       const container = document.getElementById('practice-sentences-list');
-      const customInp = document.getElementById('practice-custom-sentence-input');
-      const customFb = document.getElementById('practice-custom-sentence-feedback');
-      if (customInp) customInp.value = '';
-      if (customFb) {
-        customFb.innerHTML = '';
-        customFb.classList.add('hidden');
-      }
       const list = state.practice.activeSentences;
 
       if (list.length === 0) {
@@ -816,6 +863,20 @@
           `}
           <div class="space-y-2 pt-0.5">
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-practice-quick-check="${idx}" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                <span>Kiểm tra nhanh</span>
+              </button>
+              <button type="button" data-practice-ai-check="${idx}" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>AI chấm &amp; sửa lỗi</span>
+              </button>
+              ${s.zh ? `
+                <button type="button" data-practice-toggle-ref="${idx}" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  <span>Đáp án gợi ý</span>
+                </button>
+              ` : ''}
               <button type="button" data-practice-mic-idx="${idx}" title="Thu âm giọng đọc câu tiếng Trung để AI chấm thanh điệu &amp; phát âm" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition inline-flex items-center gap-1.5 shrink-0">
                 <i data-lucide="mic" class="w-3.5 h-3.5"></i>
                 <span>Luyện phát âm</span>
@@ -827,6 +888,19 @@
                 </button>
               ` : ''}
             </div>
+            ${s.zh ? `
+              <div id="practice-sent-ref-${idx}" class="hidden rounded-xl p-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/70 text-xs sm:text-sm">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span class="text-indigo-700 dark:text-indigo-300 font-semibold">Đáp án gợi ý:</span>
+                    <strong class="font-hanzi text-base text-slate-900 dark:text-white">${escapeHtml(s.zh)}</strong>
+                  </div>
+                  <button type="button" data-speak-text="${escapeHtml(s.zh)}" title="Nghe đáp án gợi ý" class="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition shrink-0">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            ` : ''}
             <div id="practice-speech-fb-${idx}" class="hidden"></div>
           </div>
           <div id="practice-sent-fb-${idx}" class="hidden rounded-xl p-3 text-xs sm:text-sm space-y-1"></div>
@@ -842,180 +916,196 @@
       window.lucide?.createIcons({ root: container });
     }
 
-    async function handlePracticeCheck() {
-      const isMixed = state.practice.isMixed;
-      const g = isMixed ? null : state.grammar.find(item => item.id === state.practice.currentGrammarId);
-      if (!isMixed && !g) return;
-
-      // 1. Check Formula locally (single grammar mode only)
-      if (!isMixed && g) {
-        const userFormula = document.getElementById('practice-formula-input').value.trim();
-        const formulaFb = document.getElementById('practice-formula-feedback');
-        formulaFb.classList.remove('hidden');
-
-        const normUser = normalizeChinese(userFormula);
-        const normTarget = normalizeChinese(g.formula);
-        const formulaOk = normUser.length > 0 && normUser === normTarget;
-
-        if (formulaOk) {
-          formulaFb.className = 'rounded-xl p-3.5 text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200';
-          formulaFb.innerHTML = `<strong>Chính xác!</strong> Công thức chuẩn: <span class="font-hanzi font-bold text-base ml-1">${escapeHtml(g.formula)}</span>`;
-        } else {
-          formulaFb.className = 'rounded-xl p-3.5 text-sm bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200';
-          formulaFb.innerHTML = `<strong>Công thức đã lưu:</strong> <span class="font-hanzi font-bold text-base ml-1">${escapeHtml(g.formula)}</span>`;
-        }
+    function getPracticeUserAnswer(idx) {
+      const ref = state.practice.activeSentences[idx];
+      if (!ref) return '';
+      if (state.practice.practiceMode === 'scramble' && ref.zh) {
+        const st = state.practice.scrambleStates[idx];
+        return st ? st.selectedIndices.map(i => st.chunks[i]).join('').trim() : '';
       }
+      const inp = document.querySelector(`.practice-sent-input[data-sent-idx="${idx}"]`);
+      return inp ? inp.value.trim() : '';
+    }
 
-      // 2. Collect user translations (typing vs scramble)
-      const filledItems = [];
-      state.practice.activeSentences.forEach((ref, idx) => {
-        const mixedGrammar = isMixed ? state.practice.mixedItems[idx]?.grammar : g;
-        const fbEl = document.getElementById(`practice-sent-fb-${idx}`);
-        if (!fbEl || !ref) return;
+    function checkPracticeFormulaLocally(forceShow = false) {
+      if (state.practice.isMixed) return;
+      const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      if (!g) return;
+      const formulaInput = document.getElementById('practice-formula-input');
+      const formulaFb = document.getElementById('practice-formula-feedback');
+      if (!formulaInput || !formulaFb) return;
+      const userFormula = formulaInput.value.trim();
+      if (!userFormula && !forceShow) return;
 
-        const mixedLabel = isMixed && mixedGrammar
-          ? `<div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Cấu trúc: ${escapeHtml(mixedGrammar.name)} (<span class="font-hanzi">${escapeHtml(mixedGrammar.formula)}</span>)</div>`
-          : '';
+      formulaFb.classList.remove('hidden');
+      const normUser = normalizeChinese(userFormula);
+      const normTarget = normalizeChinese(g.formula);
+      const formulaOk = normUser.length > 0 && normUser === normTarget;
 
-        if (state.practice.practiceMode === 'scramble' && ref.zh) {
-          const st = state.practice.scrambleStates[idx];
-          const assembled = st ? st.selectedIndices.map(i => st.chunks[i]).join('') : '';
-          fbEl.classList.remove('hidden');
-          if (!assembled) {
-            fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 space-y-1';
-            fbEl.innerHTML = `${mixedLabel}<div><em>Bạn chưa ghép câu này.</em> <span class="inline-flex items-center gap-1.5 flex-wrap">Đáp án chuẩn: <strong class="font-hanzi text-slate-900 dark:text-white">${escapeHtml(ref.zh)}</strong><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></span></div>`;
-          } else if (normalizeChinese(assembled) === normalizeChinese(ref.zh)) {
-            fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1';
-            fbEl.innerHTML = `${mixedLabel}<div class="font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i><span>Chính xác!</span></div><div class="flex items-center gap-1.5 flex-wrap"><span class="font-hanzi font-semibold text-base">${escapeHtml(ref.zh)}</span><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></div>`;
-          } else {
-            fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1';
-            fbEl.innerHTML = `${mixedLabel}<div class="font-semibold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i><span>Thứ tự chưa đúng</span></div><div class="flex items-center gap-1.5 flex-wrap"><span>Đáp án chuẩn:</span><strong class="font-hanzi text-base">${escapeHtml(ref.zh)}</strong><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></div>`;
-          }
-          return;
-        }
+      if (formulaOk) {
+        formulaFb.className = 'rounded-xl p-3.5 text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200';
+        formulaFb.innerHTML = `<strong>Chính xác!</strong> Công thức chuẩn: <span class="font-hanzi font-bold text-base ml-1">${escapeHtml(g.formula)}</span>`;
+      } else {
+        formulaFb.className = 'rounded-xl p-3.5 text-sm bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200';
+        formulaFb.innerHTML = `<strong>Công thức đã lưu:</strong> <span class="font-hanzi font-bold text-base ml-1">${escapeHtml(g.formula)}</span>`;
+      }
+    }
 
-        const inp = document.querySelector(`.practice-sent-input[data-sent-idx="${idx}"]`);
-        const answer = inp ? inp.value.trim() : '';
-        if (!answer) {
-          fbEl.classList.remove('hidden');
-          fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 space-y-1';
-          fbEl.innerHTML = `${mixedLabel}<div><em>Bạn chưa nhập câu này.</em> ${ref.zh ? `<span class="inline-flex items-center gap-1.5 flex-wrap">Đáp án tham khảo: <strong class="font-hanzi text-slate-900 dark:text-white">${escapeHtml(ref.zh)}</strong><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></span>` : ''}</div>`;
-        } else {
-          filledItems.push({
-            index: idx,
-            vi: ref.vi,
-            userZh: answer,
-            refZh: ref.zh || '',
-            grammarName: mixedGrammar?.name || '',
-            grammarFormula: mixedGrammar?.formula || ''
-          });
-        }
-      });
+    function togglePracticeSentenceRef(idx) {
+      const refBox = document.getElementById(`practice-sent-ref-${idx}`);
+      if (!refBox) return;
+      refBox.classList.toggle('hidden');
+      window.lucide?.createIcons({ root: refBox });
+    }
 
-      window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
-      if (!isMixed && g) {
+    function checkPracticeSentenceQuick(idx) {
+      const isMixed = state.practice.isMixed;
+      const ref = state.practice.activeSentences[idx];
+      const targetGrammar = isMixed
+        ? state.practice.mixedItems[idx]?.grammar
+        : state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      const fbEl = document.getElementById(`practice-sent-fb-${idx}`);
+      if (!ref || !fbEl) return;
+
+      checkPracticeFormulaLocally(false);
+      if (!isMixed && targetGrammar) {
         document.getElementById('practice-srs-rating-bar')?.classList.remove('hidden');
       }
-      if (filledItems.length === 0) return;
 
-      if (!hasBackendConfig()) {
-        if (isMixed) {
-          gradeMixedPracticeLocally(filledItems);
-        } else {
-          gradePracticeLocally(g, filledItems);
-        }
-        showToast('Chưa cấu hình Backend Cloud Run — đã chuyển sang Chấm nhanh cục bộ.', 'info');
+      const mixedLabel = isMixed && targetGrammar
+        ? `<div class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Cấu trúc: ${escapeHtml(targetGrammar.name)} (<span class="font-hanzi">${escapeHtml(targetGrammar.formula)}</span>)</div>`
+        : '';
+
+      const answer = getPracticeUserAnswer(idx);
+      if (!answer) {
+        fbEl.classList.remove('hidden');
+        fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 space-y-1';
+        fbEl.innerHTML = `${mixedLabel}<div><em>${state.practice.practiceMode === 'scramble' && ref.zh ? 'Bạn chưa ghép câu này.' : 'Bạn chưa nhập câu này.'}</em> ${ref.zh ? `<span class="inline-flex items-center gap-1.5 flex-wrap">Đáp án tham khảo: <strong class="font-hanzi text-slate-900 dark:text-white">${escapeHtml(ref.zh)}</strong><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></span>` : ''}</div>`;
+        window.lucide?.createIcons({ root: fbEl });
         return;
       }
 
-      const btn = document.getElementById('btn-practice-check');
-      const originalHtml = btn.innerHTML;
-      btn.disabled = true;
-      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>AI đang chấm bài...</span>`;
-      window.lucide?.createIcons({ root: btn });
+      if (state.practice.practiceMode === 'scramble' && ref.zh && normalizeChinese(answer) === normalizeChinese(ref.zh)) {
+        fbEl.classList.remove('hidden');
+        fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1';
+        fbEl.innerHTML = `${mixedLabel}<div class="font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i><span>Chính xác!</span></div><div class="flex items-center gap-1.5 flex-wrap"><span class="font-hanzi font-semibold text-base">${escapeHtml(ref.zh)}</span><button type="button" data-speak-text="${escapeHtml(ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button></div>`;
+        window.lucide?.createIcons({ root: fbEl });
+        return;
+      }
+
+      const item = {
+        index: idx,
+        vi: ref.vi,
+        userZh: answer,
+        refZh: ref.zh || '',
+        grammarName: targetGrammar?.name || '',
+        grammarFormula: targetGrammar?.formula || ''
+      };
+      if (isMixed) {
+        gradeMixedPracticeLocally([item]);
+      } else {
+        gradePracticeLocally(targetGrammar, [item]);
+      }
+    }
+
+    async function checkPracticeSentenceAI(idx, btn) {
+      const isMixed = state.practice.isMixed;
+      const ref = state.practice.activeSentences[idx];
+      const targetGrammar = isMixed
+        ? state.practice.mixedItems[idx]?.grammar
+        : state.grammar.find(item => item.id === state.practice.currentGrammarId);
+      const fbEl = document.getElementById(`practice-sent-fb-${idx}`);
+      if (!ref || !fbEl) return;
+
+      checkPracticeFormulaLocally(false);
+      if (!isMixed && targetGrammar) {
+        document.getElementById('practice-srs-rating-bar')?.classList.remove('hidden');
+      }
+
+      const answer = getPracticeUserAnswer(idx);
+      if (!answer) {
+        showToast(state.practice.practiceMode === 'scramble' && ref.zh ? 'Vui lòng ghép câu trước khi nhờ AI chấm.' : 'Vui lòng nhập câu dịch của bạn trước khi nhờ AI chấm.', 'info');
+        return;
+      }
+
+      if (!hasBackendConfig()) {
+        checkPracticeSentenceQuick(idx);
+        showToast('Chưa cấu hình Backend Cloud Run — đã chuyển sang Kiểm tra nhanh cục bộ.', 'info');
+        return;
+      }
+
+      const originalHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>AI đang chấm...</span>`;
+        window.lucide?.createIcons({ root: btn });
+      }
 
       try {
-        const prompt = isMixed
-          ? `Hãy chấm điểm 5 câu dịch Việt -> Trung hỗn hợp sau. Mỗi phần tử đã kèm grammarName và grammarFormula mục tiêu riêng của câu đó.
-Danh sách câu cần chấm:
-${JSON.stringify(filledItems, null, 2)}
-
-Chỉ trả về duy nhất mảng JSON đúng theo index của từng câu, với mỗi phần tử gồm:
-- index: số thứ tự (integer)
-- passed: true nếu câu đúng và tự nhiên theo đúng cấu trúc mục tiêu của câu đó, false nếu cần sửa (boolean)
-- correctedZh: câu tiếng Trung chuẩn nhất
-- pinyin: phiên âm Pinyin có dấu thanh của correctedZh
-- feedbackVi: giải thích chi tiết bằng tiếng Việt.
-Không thêm markdown \`\`\`json hay văn bản ngoài lề.`
-          : `Hãy chấm điểm các câu dịch Việt -> Trung của học viên cho cấu trúc ngữ pháp: "${g.title || g.name}" (${g.formula}).
+        const grammarLabel = targetGrammar ? `"${targetGrammar.title || targetGrammar.name}" (${targetGrammar.formula})` : 'cấu trúc ngữ pháp tiếng Trung';
+        const prompt = `Hãy chấm điểm 1 câu dịch Việt -> Trung của học viên cho cấu trúc ngữ pháp: ${grammarLabel}.
 Kiểm tra: ngữ pháp đúng, có sử dụng đúng cấu trúc mục tiêu, diễn đạt tự nhiên.
-Danh sách câu cần chấm:
-${JSON.stringify(filledItems, null, 2)}
+Dữ liệu câu cần chấm:
+${JSON.stringify({ vi: ref.vi, userZh: answer, refZh: ref.zh || '', grammarName: targetGrammar?.name || '', grammarFormula: targetGrammar?.formula || '' }, null, 2)}
 
-Chỉ trả về duy nhất mảng JSON đúng theo index của từng câu, với mỗi phần tử gồm:
-- index: số thứ tự (integer)
-- passed: true nếu câu đúng và tự nhiên, false nếu cần sửa (boolean)
+Chỉ trả về duy nhất 1 JSON object hợp lệ gồm:
+- passed: true nếu câu đúng và tự nhiên theo cấu trúc mục tiêu, false nếu cần sửa (boolean)
 - correctedZh: câu tiếng Trung chuẩn nhất (giữ nguyên nếu học viên đã dịch đúng)
 - pinyin: phiên âm Pinyin có dấu thanh của correctedZh
 - feedbackVi: giải thích chi tiết bằng tiếng Việt về lỗi ngữ pháp/từ vựng (nếu có) và cách sửa.
 Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
 
-        const grades = await callAIJSON(
+        const res = await callAIJSON(
           'Bạn là giáo viên tiếng Trung tận tâm, chấm bài dịch chính xác và giải thích rõ ràng bằng tiếng Việt. Luôn trả về JSON hợp lệ.',
           prompt,
-          { tier: 'deep', maxOutputTokens: 1000, timeoutMs: 18000 }
+          { tier: 'deep', maxOutputTokens: 700, timeoutMs: 18000 }
         );
 
-        if (!Array.isArray(grades)) {
+        const item = Array.isArray(res) ? res[0] : res;
+        if (!item || typeof item !== 'object') {
           throw new Error('Dữ liệu chấm bài từ AI không hợp lệ.');
         }
 
-        grades.forEach(item => {
-          const fbEl = document.getElementById(`practice-sent-fb-${item.index}`);
-          if (!fbEl) return;
-          fbEl.classList.remove('hidden');
-          const mixedEntry = isMixed ? state.practice.mixedItems[item.index] : null;
-          const mixedHeader = mixedEntry
-            ? `<div class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Cấu trúc: ${escapeHtml(mixedEntry.grammar.name)} (<span class="font-hanzi">${escapeHtml(mixedEntry.grammar.formula)}</span>)</div>`
-            : '';
-          if (item.passed) {
-            fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1';
-            fbEl.innerHTML = `
-              ${mixedHeader}
-              <div class="font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i><span>Đạt • Dịch rất tốt!</span></div>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="font-hanzi font-semibold text-base">${escapeHtml(item.correctedZh || '')}</span>
-                <button type="button" data-speak-text="${escapeHtml(item.correctedZh || '')}" title="Nghe phát âm" class="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
-                <span class="text-xs opacity-80">(${escapeHtml(item.pinyin || '')})</span>
-              </div>
-              <div class="text-xs opacity-90">${escapeHtml(item.feedbackVi || '')}</div>
-            `;
-          } else {
-            fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1';
-            fbEl.innerHTML = `
-              ${mixedHeader}
-              <div class="font-semibold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i><span>Cần chỉnh sửa</span></div>
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span>Gợi ý chuẩn:</span>
-                <span class="font-hanzi font-semibold text-base">${escapeHtml(item.correctedZh || '')}</span>
-                <button type="button" data-speak-text="${escapeHtml(item.correctedZh || '')}" title="Nghe phát âm" class="p-1 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
-                <span class="text-xs opacity-80">(${escapeHtml(item.pinyin || '')})</span>
-              </div>
-              <div class="text-xs opacity-90">${escapeHtml(item.feedbackVi || '')}</div>
-            `;
-          }
-        });
-      } catch (err) {
-        if (isMixed) {
-          gradeMixedPracticeLocally(filledItems);
+        fbEl.classList.remove('hidden');
+        const mixedHeader = isMixed && targetGrammar
+          ? `<div class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Cấu trúc: ${escapeHtml(targetGrammar.name)} (<span class="font-hanzi">${escapeHtml(targetGrammar.formula)}</span>)</div>`
+          : '';
+        if (item.passed) {
+          fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1';
+          fbEl.innerHTML = `
+            ${mixedHeader}
+            <div class="font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i><span>Đạt • Dịch rất tốt!</span></div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-hanzi font-semibold text-base">${escapeHtml(item.correctedZh || answer)}</span>
+              <button type="button" data-speak-text="${escapeHtml(item.correctedZh || answer)}" title="Nghe phát âm" class="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
+              ${item.pinyin ? `<span class="text-xs opacity-80">(${escapeHtml(item.pinyin)})</span>` : ''}
+            </div>
+            <div class="text-xs opacity-90">${escapeHtml(item.feedbackVi || '')}</div>
+          `;
         } else {
-          gradePracticeLocally(g, filledItems);
+          fbEl.className = 'rounded-xl p-3 text-xs sm:text-sm bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 space-y-1';
+          fbEl.innerHTML = `
+            ${mixedHeader}
+            <div class="font-semibold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i><span>Cần chỉnh sửa</span></div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span>Gợi ý chuẩn:</span>
+              <span class="font-hanzi font-semibold text-base">${escapeHtml(item.correctedZh || ref.zh || '')}</span>
+              ${(item.correctedZh || ref.zh) ? `<button type="button" data-speak-text="${escapeHtml(item.correctedZh || ref.zh)}" title="Nghe phát âm" class="p-1 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition"><i data-lucide="volume-2" class="w-4 h-4"></i></button>` : ''}
+              ${item.pinyin ? `<span class="text-xs opacity-80">(${escapeHtml(item.pinyin)})</span>` : ''}
+            </div>
+            <div class="text-xs opacity-90">${escapeHtml(item.feedbackVi || '')}</div>
+          `;
         }
+        window.lucide?.createIcons({ root: fbEl });
+      } catch (err) {
+        checkPracticeSentenceQuick(idx);
         showToast(`Không kết nối được AI (${err.message || 'Offline'}) — đã chấm nhanh cục bộ.`, 'info');
       } finally {
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
-        window.lucide?.createIcons({ root: document.getElementById('practice-sentences-list') });
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+          window.lucide?.createIcons({ root: btn });
+        }
       }
     }
 

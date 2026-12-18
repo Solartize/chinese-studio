@@ -44,67 +44,11 @@
       window.lucide?.createIcons({ root: target || document.body });
     }
 
-    function showSwUpdateToast(worker) {
-      if (!worker || document.getElementById('sw-update-toast')) return;
-      const toast = document.createElement('div');
-      toast.id = 'sw-update-toast';
-      toast.className = 'sw-update-toast bg-slate-900 dark:bg-slate-800 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 flex items-start gap-3';
-      toast.innerHTML = `
-        <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
-          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-        </div>
-        <div class="flex-1 min-w-0 space-y-2">
-          <div>
-            <p class="text-sm font-semibold text-white">Đã có phiên bản mới!</p>
-            <p class="text-xs text-slate-300 mt-0.5">Bấm cập nhật ngay để tải dữ liệu và tính năng mới nhất.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="btn-sw-update-now" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">Cập nhật ngay</button>
-            <button type="button" id="btn-sw-update-later" class="px-2.5 py-1.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-slate-300 text-xs font-medium transition">Để sau</button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(toast);
-      window.lucide?.createIcons({ root: toast });
-
-      document.getElementById('btn-sw-update-now')?.addEventListener('click', () => {
-        const btn = document.getElementById('btn-sw-update-now');
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = 'Đang cập nhật...';
-        }
-        worker.postMessage({ type: 'SKIP_WAITING' });
-      });
-      document.getElementById('btn-sw-update-later')?.addEventListener('click', () => {
-        toast.remove();
-      });
-    }
-
     function registerServiceWorkerWithPrompt() {
       if (!('serviceWorker' in navigator) || !(window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
         return;
       }
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
-        if (reg.waiting && navigator.serviceWorker.controller) {
-          showSwUpdateToast(reg.waiting);
-        }
-        reg.addEventListener('updatefound', () => {
-          const newWorker = reg.installing;
-          if (!newWorker) return;
-          newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              showSwUpdateToast(newWorker);
-            }
-          });
-        });
-      }).catch(() => {});
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -278,23 +222,6 @@
           }
         }
       });
-      document.getElementById('btn-open-starter-packs')?.addEventListener('click', () => {
-        if (typeof renderStarterPacksModal === 'function') renderStarterPacksModal();
-        document.getElementById('starter-packs-modal')?.classList.remove('hidden');
-      });
-      document.getElementById('btn-starter-close')?.addEventListener('click', () => {
-        document.getElementById('starter-packs-modal')?.classList.add('hidden');
-      });
-      document.getElementById('btn-starter-done')?.addEventListener('click', () => {
-        document.getElementById('starter-packs-modal')?.classList.add('hidden');
-      });
-
-      document.getElementById('btn-open-ai-topic')?.addEventListener('click', openAITopicModal);
-      document.getElementById('btn-ai-topic-close')?.addEventListener('click', closeAITopicModal);
-      document.getElementById('btn-ai-topic-cancel')?.addEventListener('click', closeAITopicModal);
-      document.getElementById('btn-ai-topic-run')?.addEventListener('click', runAITopicDeck);
-      document.getElementById('btn-ai-topic-save')?.addEventListener('click', saveAITopicDeck);
-
       document.getElementById('btn-ai-extract-vocab')?.addEventListener('click', openAIExtractModal);
       document.getElementById('btn-ai-extract-close')?.addEventListener('click', closeAIExtractModal);
       document.getElementById('btn-ai-extract-cancel')?.addEventListener('click', closeAIExtractModal);
@@ -725,35 +652,6 @@
       document.getElementById('btn-vocab-ai-batch-examples')?.addEventListener('click', () => generateBatchExamplesWithAI('btn-vocab-ai-batch-examples'));
       document.getElementById('btn-toolbar-ai-batch-examples')?.addEventListener('click', () => generateBatchExamplesWithAI('btn-toolbar-ai-batch-examples'));
       document.getElementById('btn-vocab-mini-story')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-mini-story'));
-      document.getElementById('btn-quick-json-modal')?.addEventListener('click', openQuickJsonModal);
-      document.getElementById('btn-quick-json-close')?.addEventListener('click', closeQuickJsonModal);
-      document.getElementById('btn-quick-json-cancel')?.addEventListener('click', closeQuickJsonModal);
-      document.getElementById('quick-json-modal')?.addEventListener('click', (e) => {
-        if (e.target.id === 'quick-json-modal') closeQuickJsonModal();
-      });
-      document.getElementById('quick-json-input')?.addEventListener('input', debounce(updateQuickJsonPreview, 150));
-      document.getElementById('quick-json-default-hsk')?.addEventListener('change', updateQuickJsonPreview);
-      document.getElementById('quick-json-default-topic')?.addEventListener('input', debounce(updateQuickJsonPreview, 150));
-      document.getElementById('btn-quick-json-sample')?.addEventListener('click', () => {
-        const inp = document.getElementById('quick-json-input');
-        if (inp) {
-          inp.value = '坚持 - jian1chi2 - kiên trì\n经验 | jīngyàn | kinh nghiệm | Danh từ | HSK 3 | 工作经验\n提高\ttígāo\tnâng cao\tĐộng từ\tHSK 3';
-          updateQuickJsonPreview();
-        }
-      });
-      document.getElementById('btn-quick-json-clear')?.addEventListener('click', () => {
-        const inp = document.getElementById('quick-json-input');
-        if (inp) {
-          inp.value = '';
-          updateQuickJsonPreview();
-        }
-      });
-      document.getElementById('btn-quick-json-toggle-raw')?.addEventListener('click', () => {
-        document.getElementById('quick-json-raw-preview')?.classList.toggle('hidden');
-      });
-      document.getElementById('btn-quick-json-copy')?.addEventListener('click', copyQuickJsonToClipboard);
-      document.getElementById('btn-quick-json-download')?.addEventListener('click', downloadQuickJsonFile);
-      document.getElementById('btn-quick-json-load-local')?.addEventListener('click', loadQuickJsonToLocalStorage);
       document.getElementById('btn-vocab-story-regen')?.addEventListener('click', () => generateVocabMiniStoryWithAI('btn-vocab-story-regen'));
       document.getElementById('btn-vocab-story-close')?.addEventListener('click', () => {
         document.getElementById('vocab-mini-story-card')?.classList.add('hidden');
@@ -801,8 +699,6 @@
             { id: 'confirm-modal', close: () => document.getElementById('confirm-cancel')?.click() },
             { id: 'vocab-detail-modal', close: closeVocabDetailModal },
             { id: 'ai-extract-modal', close: closeAIExtractModal },
-            { id: 'starter-packs-modal', close: () => document.getElementById('starter-packs-modal')?.classList.add('hidden') },
-            { id: 'ai-topic-modal', close: closeAITopicModal },
             { id: 'bulk-import-modal', close: closeBulkImportModal },
             { id: 'topic-modal', close: closeTopicModal },
             { id: 'cloud-sync-modal', close: closeCloudSyncModal }
@@ -873,25 +769,25 @@
         if (isFcActive && !isInputFocused) {
           if (e.code === 'Space' || e.key === ' ') {
             e.preventDefault();
-            if (!fcFlipped) flipFlashcard();
+            flipFlashcard();
             return;
           }
-          if (fcFlipped && e.key === '1') {
+          if ((fcFlipped || fcEverFlipped) && e.key === '1') {
             e.preventDefault();
             gradeFlashcard('again');
             return;
           }
-          if (fcFlipped && e.key === '2') {
+          if ((fcFlipped || fcEverFlipped) && e.key === '2') {
             e.preventDefault();
             gradeFlashcard('hard');
             return;
           }
-          if (fcFlipped && e.key === '3') {
+          if ((fcFlipped || fcEverFlipped) && e.key === '3') {
             e.preventDefault();
             gradeFlashcard('good');
             return;
           }
-          if (fcFlipped && e.key === '4') {
+          if ((fcFlipped || fcEverFlipped) && e.key === '4') {
             e.preventDefault();
             gradeFlashcard('easy');
             return;
@@ -1034,8 +930,12 @@
       if (typeof updateGrammarDueBadge === 'function') updateGrammarDueBadge();
       document.getElementById('btn-practice-ai-refresh').addEventListener('click', handlePracticeAIRefresh);
       document.getElementById('btn-practice-save-ai')?.addEventListener('click', handleSavePracticeAISentences);
-      document.getElementById('btn-practice-ai-grade-custom')?.addEventListener('click', handlePracticeAICustomSentence);
-      document.getElementById('btn-practice-check').addEventListener('click', handlePracticeCheck);
+      document.getElementById('practice-formula-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          checkPracticeFormulaLocally(true);
+        }
+      });
       document.getElementById('btn-practice-reset').addEventListener('click', () => {
         if (state.practice.isMixed) {
           startMixedGrammarPractice();
@@ -1047,8 +947,28 @@
       document.addEventListener('click', (e) => {
         const speakBtn = e.target.closest('[data-speak-text]');
         if (speakBtn) {
+          e.preventDefault();
+          e.stopPropagation();
           const text = speakBtn.getAttribute('data-speak-text');
           if (text) speakChinese(text);
+          return;
+        }
+        const practiceQuickBtn = e.target.closest('[data-practice-quick-check]');
+        if (practiceQuickBtn) {
+          const sIdx = parseInt(practiceQuickBtn.getAttribute('data-practice-quick-check'), 10);
+          if (!Number.isNaN(sIdx)) checkPracticeSentenceQuick(sIdx);
+          return;
+        }
+        const practiceAIBtn = e.target.closest('[data-practice-ai-check]');
+        if (practiceAIBtn) {
+          const sIdx = parseInt(practiceAIBtn.getAttribute('data-practice-ai-check'), 10);
+          if (!Number.isNaN(sIdx)) checkPracticeSentenceAI(sIdx, practiceAIBtn);
+          return;
+        }
+        const practiceRefBtn = e.target.closest('[data-practice-toggle-ref]');
+        if (practiceRefBtn) {
+          const sIdx = parseInt(practiceRefBtn.getAttribute('data-practice-toggle-ref'), 10);
+          if (!Number.isNaN(sIdx)) togglePracticeSentenceRef(sIdx);
           return;
         }
         const mixedHintBtn = e.target.closest('[data-mixed-hint-idx]');

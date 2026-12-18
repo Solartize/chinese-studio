@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v16';
+const CACHE_VERSION = 'v17';
 const CACHE_NAME = `hanzi-studio-static-${CACHE_VERSION}`;
 const DATA_CACHE_NAME = `hanzi-studio-data-${CACHE_VERSION}`;
 const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
@@ -37,7 +37,7 @@ self.addEventListener('install', (event) => {
     Promise.all([
       caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)),
       caches.open(DATA_CACHE_NAME).then((cache) => cache.addAll(DATA_ASSETS))
-    ])
+    ]).then(() => self.skipWaiting())
   );
 });
 

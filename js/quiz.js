@@ -1278,6 +1278,7 @@ function exitStudySession() {
 }
 
 let fcFlipped = false;
+let fcEverFlipped = false;
 
 function startFlashcardMode(pool, mode) {
   clearAutoNextTimer();
@@ -1294,6 +1295,7 @@ function startFlashcardMode(pool, mode) {
     startedAt: Date.now()
   };
   fcFlipped = false;
+  fcEverFlipped = false;
 
   document.getElementById('hw-mode-area')?.classList.add('hidden');
   document.getElementById('dictation-area')?.classList.add('hidden');
@@ -1320,6 +1322,7 @@ function renderFlashcard() {
   }
 
   fcFlipped = false;
+  fcEverFlipped = false;
   const item = state.quiz.questions[idx];
   const modeLabels = {
     quick10: 'Flashcard • Quiz nhanh (10 từ)',
@@ -1390,8 +1393,9 @@ function updateFlashcardFrontPinyin() {
 
 function flipFlashcard() {
   fcFlipped = !fcFlipped;
+  if (fcFlipped) fcEverFlipped = true;
   document.getElementById('fc-card')?.classList.toggle('is-flipped', fcFlipped);
-  document.getElementById('fc-actions')?.classList.toggle('hidden', !fcFlipped);
+  document.getElementById('fc-actions')?.classList.toggle('hidden', !fcEverFlipped);
   if (fcFlipped && state.autoSpeak && (state.quizDirection === 'vi-zh' || state.quizDirection === 'zh-pinyin')) {
     const item = state.quiz.questions[state.quiz.currentIndex];
     if (item?.hanzi) speakChinese(item.hanzi);
