@@ -74,9 +74,17 @@
     function bulkMarkGrammarLearned() {
       if (state.selectedGrammarIds.size === 0) return;
       let updated = 0;
+      const now = Date.now();
+      const nextReviewTs = now + 3 * 24 * 60 * 60 * 1000;
       state.grammar.forEach(g => {
         if (state.selectedGrammarIds.has(g.id)) {
           g.learned = true;
+          g.srsLevel = Math.max(1, Number(g.srsLevel) || 0);
+          g.intervalDays = Math.max(3, Number(g.intervalDays) || 0);
+          if ((Number(g.nextReviewAt) || 0) <= now) {
+            g.nextReviewAt = nextReviewTs;
+          }
+          g.updatedAt = now;
           updated++;
         }
       });
@@ -92,6 +100,7 @@
       openConfirm('Xóa ngữ pháp hàng loạt', `Bạn có chắc muốn xóa ${count} cấu trúc ngữ pháp đang chọn?`, () => {
         state.grammar = state.grammar.filter(g => !state.selectedGrammarIds.has(g.id));
         state.selectedGrammarIds.forEach(id => {
+          if (typeof recordDeletedItem === 'function') recordDeletedItem('grammar', id);
           state.revealedGrammarIds.delete(id);
           state.expandedGrammarExampleIds.delete(id);
         });
@@ -342,7 +351,20 @@
     window.toggleGrammarLearnedById = function(id) {
       const g = state.grammar.find(item => item.id === id);
       if (!g) return;
+      const now = Date.now();
       g.learned = !g.learned;
+      if (g.learned) {
+        g.srsLevel = Math.max(1, Number(g.srsLevel) || 0);
+        g.intervalDays = Math.max(3, Number(g.intervalDays) || 0);
+        if ((Number(g.nextReviewAt) || 0) <= now) {
+          g.nextReviewAt = now + 3 * 24 * 60 * 60 * 1000;
+        }
+      } else {
+        g.srsLevel = 0;
+        g.intervalDays = 0;
+        g.nextReviewAt = 0;
+      }
+      g.updatedAt = now;
       saveGrammar();
       renderGrammarList();
       if (state.practice.currentGrammarId === g.id) {
@@ -409,6 +431,7 @@
         .map(s => ({ vi: (s.vi || '').trim(), zh: (s.zh || '').trim() }))
         .filter(s => s.vi && s.zh);
 
+      const nowTs = Date.now();
       if (id) {
         const idx = state.grammar.findIndex(g => g.id === id);
         if (idx !== -1) {
@@ -418,7 +441,8 @@
             meaning: name,
             formula,
             note,
-            sentences: editedSentences
+            sentences: editedSentences,
+            updatedAt: nowTs
           };
           showToast('Đã cập nhật cấu trúc ngữ pháp.', 'success');
         }
@@ -430,7 +454,8 @@
           meaning: name,
           formula,
           note,
-          sentences: editedSentences
+          sentences: editedSentences,
+          updatedAt: nowTs
         });
         showToast(`Đã lưu cấu trúc "${name}".`, 'success');
         resetGrammarForm();
@@ -476,6 +501,7 @@
       openConfirm('Xóa ngữ pháp', `Bạn có chắc muốn xóa cấu trúc "${g.name}"?`, () => {
         state.grammar = state.grammar.filter(item => item.id !== id);
         state.selectedGrammarIds.delete(id);
+        if (typeof recordDeletedItem === 'function') recordDeletedItem('grammar', id);
         saveGrammar();
         renderGrammarList();
         showToast(`Đã xóa "${g.name}".`, 'info');
@@ -1058,7 +1084,7 @@ Không thêm markdown \`\`\`json hay văn bản ngoài lề.`;
         const res = await callAIJSON(
           'Bạn là giáo viên tiếng Trung tận tâm, chấm bài dịch chính xác và giải thích rõ ràng bằng tiếng Việt. Luôn trả về JSON hợp lệ.',
           prompt,
-          { tier: 'deep', maxOutputTokens: 700, timeoutMs: 18000 }
+          { tier: 'deep', maxOutputTokens: 4096, timeoutMs: 30000 }
         );
 
         const item = Array.isArray(res) ? res[0] : res;

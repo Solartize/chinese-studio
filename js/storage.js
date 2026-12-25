@@ -20,6 +20,8 @@
     const STORAGE_KEY_LAST_SYNC_TIME = 'chinese_last_sync_time';
     const STORAGE_KEY_AUTO_CLOUD_SYNC = 'hanzi_studio_auto_cloud_sync_v1';
     const STORAGE_KEY_AUTO_CLOUD_PULL = 'hanzi_studio_auto_cloud_pull_v1';
+    const STORAGE_KEY_TOMBSTONES = 'hanzi_studio_tombstones_v1';
+    const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
     const SYNC_APP_ID = 'chinese';
     const SYNC_CLOCK_SKEW_MS = 5000;
     const AUTO_CLOUD_SYNC_DEBOUNCE_MS = 2500;
@@ -329,28 +331,83 @@
       }
     }
 
+    function pruneTombstoneMap(map) {
+      const out = {};
+      if (!map || typeof map !== 'object') return out;
+      const cutoff = Date.now() - TOMBSTONE_TTL_MS;
+      Object.entries(map).forEach(([id, ts]) => {
+        const num = Number(ts);
+        if (id && Number.isFinite(num) && num >= cutoff) out[id] = Math.round(num);
+      });
+      return out;
+    }
+
+    function getSyncTombstones() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_TOMBSTONES);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            vocab: pruneTombstoneMap(parsed?.vocab),
+            grammar: pruneTombstoneMap(parsed?.grammar)
+          };
+        }
+      } catch (_) {}
+      return { vocab: {}, grammar: {} };
+    }
+
+    function saveSyncTombstones(tombstones) {
+      const clean = {
+        vocab: pruneTombstoneMap(tombstones?.vocab),
+        grammar: pruneTombstoneMap(tombstones?.grammar)
+      };
+      safeSetStorage(STORAGE_KEY_TOMBSTONES, JSON.stringify(clean));
+      return clean;
+    }
+
+    function recordDeletedItem(type, id) {
+      if (!id || (type !== 'vocab' && type !== 'grammar')) return;
+      const tombstones = getSyncTombstones();
+      tombstones[type][id] = Date.now();
+      saveSyncTombstones(tombstones);
+    }
+
+    function mergeTombstoneMaps(localMap, remoteMap) {
+      const merged = { ...pruneTombstoneMap(localMap) };
+      Object.entries(pruneTombstoneMap(remoteMap)).forEach(([id, ts]) => {
+        if (!merged[id] || ts > merged[id]) merged[id] = ts;
+      });
+      return merged;
+    }
+
     function saveTopics(options = {}) {
-      if (safeSetStorage(STORAGE_KEY_TOPICS, JSON.stringify(state.topics)) && options?.touch !== false) {
+      const saved = safeSetStorage(STORAGE_KEY_TOPICS, JSON.stringify(state.topics));
+      if (saved && options?.touch !== false) {
         markLocalDataUpdated();
         if (options?.autoSync !== false) scheduleAutoCloudSync();
       }
+      return saved;
     }
 
     function saveVocab(options = {}) {
-      if (safeSetStorage(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab)) && options?.touch !== false) {
+      const saved = safeSetStorage(STORAGE_KEY_VOCAB, JSON.stringify(state.vocab));
+      if (saved && options?.touch !== false) {
         markLocalDataUpdated();
         if (options?.autoSync !== false) scheduleAutoCloudSync();
       }
       updateBadges();
+      return saved;
     }
 
     function saveGrammar(options = {}) {
-      if (safeSetStorage(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar)) && options?.touch !== false) {
+      const saved = safeSetStorage(STORAGE_KEY_GRAMMAR, JSON.stringify(state.grammar));
+      if (saved && options?.touch !== false) {
         markLocalDataUpdated();
         if (options?.autoSync !== false) scheduleAutoCloudSync();
       }
       updateBadges();
       if (typeof updateGrammarDueBadge === 'function') updateGrammarDueBadge();
+      return saved;
     }
 
     function getDueGrammarList() {
@@ -388,6 +445,7 @@
       g.intervalDays = nextInterval;
       g.lastReviewedAt = now;
       g.nextReviewAt = now + nextInterval * DAY_MS;
+      g.updatedAt = now;
       if (rating !== 'again') {
         g.learned = true;
       }
@@ -554,7 +612,11 @@
       if (!url) return false;
       try {
         const parsed = new URL(url);
-        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        if (parsed.protocol === 'https:') return true;
+        if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {
+          return true;
+        }
+        return false;
       } catch (_) {
         return false;
       }
@@ -650,6 +712,31 @@
 
       isCloudSyncInFlight = true;
       try {
+        const checkRes = await fetchCloudSync(url, pin, { method: 'GET' });
+        if (checkRes.status === 401 || checkRes.status === 403) {
+          markCloudStatusPinError();
+          showToast('Tự động đồng bộ thất bại: Sai mã PIN cá nhân.', 'error');
+          return;
+        }
+        if (checkRes.ok) {
+          const rawRemoteData = await checkRes.json().catch(() => null);
+          const remoteData = unwrapCloudSyncResponse(rawRemoteData);
+          const remoteTs = extractSyncTimestamp(remoteData) || extractSyncTimestamp(rawRemoteData);
+          const hasRemoteContent = Boolean(
+            remoteData && (
+              (Array.isArray(remoteData.vocab) && remoteData.vocab.length > 0) ||
+              (Array.isArray(remoteData.grammar) && remoteData.grammar.length > 0)
+            )
+          );
+          const lastSyncTs = getLastCloudSyncAt();
+          if (hasRemoteContent && remoteTs > lastSyncTs + SYNC_CLOCK_SKEW_MS) {
+            applyRemoteSyncData(remoteData, 'merge');
+          }
+        } else if (checkRes.status !== 404) {
+          console.warn(`Auto-sync kiểm tra xung đột thất bại (HTTP ${checkRes.status}).`);
+          return;
+        }
+
         const nowIso = new Date().toISOString();
         const nowMs = Date.parse(nowIso);
         const payload = buildSyncSnapshotPayload(nowIso);
@@ -764,6 +851,7 @@
     }
 
     function buildSyncSnapshotPayload(nowIso = new Date().toISOString()) {
+      const tombstones = getSyncTombstones();
       return {
         version: 1,
         updatedAt: nowIso,
@@ -771,6 +859,8 @@
         vocab: Array.isArray(state.vocab) ? state.vocab : [],
         grammar: Array.isArray(state.grammar) ? state.grammar : [],
         topics: Array.isArray(state.topics) ? state.topics : [],
+        deletedVocab: tombstones.vocab,
+        deletedGrammar: tombstones.grammar,
         dailyStats: typeof getDailyStats === 'function' ? getDailyStats() : null
       };
     }
@@ -783,6 +873,8 @@
 
       const incomingVocab = Array.isArray(parsed.vocab) ? parsed.vocab : [];
       const incomingGrammar = Array.isArray(parsed.grammar) ? parsed.grammar : [];
+      const incomingDeletedVocab = (parsed.deletedVocab && typeof parsed.deletedVocab === 'object') ? parsed.deletedVocab : {};
+      const incomingDeletedGrammar = (parsed.deletedGrammar && typeof parsed.deletedGrammar === 'object') ? parsed.deletedGrammar : {};
       const remoteSnapshotTs = extractSyncTimestamp(parsed);
       const localSnapshotTs = getLocalUpdatedAt();
 
@@ -794,6 +886,7 @@
           topics: state.topics,
           dailyStats: typeof getDailyStats === 'function' ? getDailyStats() : null
         }));
+        saveSyncTombstones({ vocab: incomingDeletedVocab, grammar: incomingDeletedGrammar });
         state.vocab = incomingVocab.filter(v => v && v.hanzi).map(normalizeVocabItem);
         state.grammar = incomingGrammar
           .filter(g => g && (g.name || g.title || g.formula || g.pattern))
@@ -805,7 +898,25 @@
           state.topics = Array.from(new Set([...DEFAULT_TOPICS, ...extracted]));
         }
       } else {
-        // Smart merge: keep new items from both sides, higher SRS/learned progress, and newer updatedAt content
+        // Smart merge: keep new items from both sides, respect tombstones, higher SRS/learned progress, and newer updatedAt content
+        const localTombstones = getSyncTombstones();
+        const mergedDeletedVocab = mergeTombstoneMaps(localTombstones.vocab, incomingDeletedVocab);
+        const mergedDeletedGrammar = mergeTombstoneMaps(localTombstones.grammar, incomingDeletedGrammar);
+        saveSyncTombstones({ vocab: mergedDeletedVocab, grammar: mergedDeletedGrammar });
+
+        state.vocab = state.vocab.filter(v => {
+          const delTs = mergedDeletedVocab[v.id];
+          if (!delTs) return true;
+          const localItemTs = parseSyncTimestamp(v.updatedAt) || 0;
+          return localItemTs > delTs;
+        });
+        state.grammar = state.grammar.filter(g => {
+          const delTs = mergedDeletedGrammar[g.id];
+          if (!delTs) return true;
+          const localItemTs = parseSyncTimestamp(g.updatedAt) || 0;
+          return localItemTs > delTs;
+        });
+
         if (Array.isArray(parsed.topics)) {
           parsed.topics.forEach(t => {
             const name = String(t || '').trim();
@@ -815,13 +926,16 @@
         incomingVocab.forEach(rawItem => {
           if (!rawItem || !rawItem.hanzi) return;
           const norm = normalizeVocabItem(rawItem);
+          const ownRemoteTs = parseSyncTimestamp(rawItem.updatedAt) || 0;
+          const remoteItemTs = ownRemoteTs || remoteSnapshotTs;
+          const delTs = mergedDeletedVocab[norm.id] || (rawItem.id ? mergedDeletedVocab[rawItem.id] : 0);
+          if (delTs && delTs >= ownRemoteTs) return;
           if (norm.topic && !state.topics.includes(norm.topic)) state.topics.push(norm.topic);
           const existingIdx = state.vocab.findIndex(v =>
             (rawItem.id && v.id === rawItem.id) || v.hanzi.trim() === norm.hanzi
           );
           if (existingIdx !== -1) {
             const ex = state.vocab[existingIdx];
-            const remoteItemTs = parseSyncTimestamp(rawItem.updatedAt) || remoteSnapshotTs;
             const localItemTs = parseSyncTimestamp(ex.updatedAt) || localSnapshotTs;
             const preferRemote = remoteItemTs > localItemTs;
             state.vocab[existingIdx] = {
@@ -840,7 +954,8 @@
               correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(norm.correctStreak ?? norm.streak) || 0),
               nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
               wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0),
-              examples: normalizeVocabExamples([...(ex.examples || []), ...(norm.examples || [])])
+              examples: normalizeVocabExamples([...(ex.examples || []), ...(norm.examples || [])]),
+              updatedAt: Math.max(localItemTs, remoteItemTs) || undefined
             };
           } else {
             state.vocab.push(norm);
@@ -849,6 +964,10 @@
         incomingGrammar.forEach(rawG => {
           if (!rawG || (!rawG.name && !rawG.title && !rawG.formula && !rawG.pattern)) return;
           const normG = normalizeGrammarItem(rawG);
+          const ownRemoteTs = parseSyncTimestamp(rawG.updatedAt) || 0;
+          const remoteItemTs = ownRemoteTs || remoteSnapshotTs;
+          const delTs = mergedDeletedGrammar[normG.id] || (rawG.id ? mergedDeletedGrammar[rawG.id] : 0);
+          if (delTs && delTs >= ownRemoteTs) return;
           const existingIdx = state.grammar.findIndex(g =>
             (rawG.id && g.id === rawG.id) ||
             (normalizeChinese(g.formula) === normalizeChinese(normG.formula) &&
@@ -856,7 +975,6 @@
           );
           if (existingIdx !== -1) {
             const exG = state.grammar[existingIdx];
-            const remoteItemTs = parseSyncTimestamp(rawG.updatedAt) || remoteSnapshotTs;
             const localItemTs = parseSyncTimestamp(exG.updatedAt) || localSnapshotTs;
             const preferRemote = remoteItemTs > localItemTs;
             state.grammar[existingIdx] = {
@@ -872,7 +990,8 @@
               lastReviewedAt: Math.max(Number(exG.lastReviewedAt) || 0, Number(normG.lastReviewedAt) || 0),
               sentences: preferRemote
                 ? (normG.sentences.length > 0 ? normG.sentences : (exG.sentences || []))
-                : ((exG.sentences || []).length > 0 ? exG.sentences : normG.sentences)
+                : ((exG.sentences || []).length > 0 ? exG.sentences : normG.sentences),
+              updatedAt: Math.max(localItemTs, remoteItemTs) || undefined
             };
           } else {
             state.grammar.push(normG);
@@ -1678,8 +1797,35 @@
     function handleImportJSON(e) {
       const file = e.target.files?.[0];
       if (!file) return;
+      const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+      if (file.size > MAX_IMPORT_BYTES) {
+        showToast('Tệp JSON quá lớn (giới hạn tối đa 10 MB).', 'error');
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
+        const prevVocabSnap = JSON.stringify(state.vocab);
+        const prevGrammarSnap = JSON.stringify(state.grammar);
+        const prevTopicsSnap = JSON.stringify(state.topics);
+        const prevDailyRaw = localStorage.getItem(STORAGE_KEY_DAILY_STATS);
+        const rollbackImport = () => {
+          cancelPendingAutoCloudSync();
+          state.vocab = JSON.parse(prevVocabSnap);
+          state.grammar = JSON.parse(prevGrammarSnap);
+          state.topics = JSON.parse(prevTopicsSnap);
+          try {
+            localStorage.setItem(STORAGE_KEY_VOCAB, prevVocabSnap);
+            localStorage.setItem(STORAGE_KEY_GRAMMAR, prevGrammarSnap);
+            localStorage.setItem(STORAGE_KEY_TOPICS, prevTopicsSnap);
+            if (prevDailyRaw !== null) localStorage.setItem(STORAGE_KEY_DAILY_STATS, prevDailyRaw);
+            else localStorage.removeItem(STORAGE_KEY_DAILY_STATS);
+          } catch (_) {}
+          if (typeof renderTopicSelects === 'function') renderTopicSelects();
+          if (typeof renderVocabList === 'function') renderVocabList();
+          if (typeof renderGrammarList === 'function') renderGrammarList();
+          updateBadges();
+        };
         try {
           const data = JSON.parse(reader.result);
           const incomingTopics = Array.isArray(data?.topics) ? data.topics : null;
@@ -1697,7 +1843,11 @@
               const name = String(t || '').trim();
               if (name && !state.topics.includes(name)) state.topics.push(name);
             });
-            saveTopics();
+            if (!saveTopics()) {
+              rollbackImport();
+              showToast('Bộ nhớ trình duyệt không đủ để nhập dữ liệu. Đã hoàn tác!', 'error');
+              return;
+            }
           }
 
           let vocabAdded = 0;
@@ -1742,8 +1892,11 @@
                 vocabAdded++;
               }
             });
-            saveTopics();
-            saveVocab();
+            if (!saveTopics() || !saveVocab()) {
+              rollbackImport();
+              showToast('Bộ nhớ trình duyệt không đủ để nhập từ vựng. Đã hoàn tác!', 'error');
+              return;
+            }
             renderTopicSelects();
             renderVocabList();
           } else if (incomingTopics) {
@@ -1781,7 +1934,11 @@
                 grammarAdded++;
               }
             });
-            saveGrammar();
+            if (!saveGrammar()) {
+              rollbackImport();
+              showToast('Bộ nhớ trình duyệt không đủ để nhập ngữ pháp. Đã hoàn tác!', 'error');
+              return;
+            }
             renderGrammarList();
             if (state.activeTab === 'practice') renderPracticeSelector();
           }

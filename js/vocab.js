@@ -504,10 +504,11 @@
       const examples = readVocabExamplesFromForm();
       ensureTopicExists(topic);
 
+      const nowTs = Date.now();
       if (id) {
         const idx = state.vocab.findIndex(v => v.id === id);
         if (idx !== -1) {
-          state.vocab[idx] = normalizeVocabItem({ ...state.vocab[idx], hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples });
+          state.vocab[idx] = normalizeVocabItem({ ...state.vocab[idx], hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples, updatedAt: nowTs });
           showToast('Đã cập nhật Hán tự.', 'success');
         }
         resetVocabForm();
@@ -529,7 +530,8 @@
                 hsk: hsk || prev.hsk,
                 lesson: lesson || prev.lesson,
                 note: note || prev.note,
-                examples: examples.length > 0 ? examples : (prev.examples || [])
+                examples: examples.length > 0 ? examples : (prev.examples || []),
+                updatedAt: Date.now()
               });
               saveVocab();
               renderLessonSelects();
@@ -547,7 +549,7 @@
           );
           return;
         }
-        state.vocab.unshift(normalizeVocabItem({ id: generateId('v'), hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples }));
+        state.vocab.unshift(normalizeVocabItem({ id: generateId('v'), hanzi, pinyin, meaning, pos, topic, hsk, lesson, note, examples, updatedAt: nowTs }));
         markVocabAddedForBackup(1);
         showToast(`Đã thêm "${hanzi}" vào kho từ vựng.`, 'success');
         document.getElementById('vocab-hanzi').value = '';
@@ -714,24 +716,25 @@
 
       let added = 0;
       let updated = 0;
+      const nowTs = Date.now();
       valid.forEach(item => {
         if (item.topic) ensureTopicExists(item.topic);
         const existingIdx = state.vocab.findIndex(v => v.hanzi.trim() === item.hanzi);
         if (existingIdx !== -1) {
           const prev = state.vocab[existingIdx];
-          state.vocab[existingIdx] = {
+          state.vocab[existingIdx] = normalizeVocabItem({
             ...prev,
             meaning: item.meaning,
             pinyin: item.pinyin || prev.pinyin,
             pos: item.pos || prev.pos,
-            slot: item.slot || prev.slot,
             topic: item.topic || prev.topic,
             hsk: item.hsk || prev.hsk,
-            lesson: item.lesson || prev.lesson
-          };
+            lesson: item.lesson || prev.lesson,
+            updatedAt: nowTs
+          });
           updated++;
         } else {
-          state.vocab.unshift(item);
+          state.vocab.unshift(normalizeVocabItem({ ...item, updatedAt: nowTs }));
           added++;
         }
       });

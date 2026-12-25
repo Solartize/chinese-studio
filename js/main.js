@@ -421,6 +421,7 @@
             v.wrongCount = 0;
             v.repetitions = Math.max(2, Number(v.repetitions) || 0);
             v.nextReview = nextReviewTs;
+            v.updatedAt = Date.now();
             updated++;
           }
         });
@@ -438,6 +439,9 @@
         if (count === 0) return;
         openConfirm('Xóa từ vựng hàng loạt', `Bạn có chắc muốn xóa ${count} từ vựng đang chọn khỏi kho từ?`, () => {
           state.vocab = state.vocab.filter(v => !state.selectedVocabIds.has(v.id));
+          if (typeof recordDeletedItem === 'function') {
+            state.selectedVocabIds.forEach(id => recordDeletedItem('vocab', id));
+          }
           state.selectedVocabIds.clear();
           saveVocab();
           updateBadges();
@@ -692,6 +696,14 @@
 
       // Keyboard shortcuts for Modals, Quiz & Handwriting Mode
       document.addEventListener('keydown', (e) => {
+        const modalIds = [
+          'confirm-modal',
+          'vocab-detail-modal',
+          'ai-extract-modal',
+          'bulk-import-modal',
+          'topic-modal',
+          'cloud-sync-modal'
+        ];
         if (e.key === 'Escape') {
           document.getElementById('data-menu-dropdown')?.classList.add('hidden');
           closeQuizShortcuts();
@@ -713,8 +725,17 @@
           }
         }
 
+        const hasOpenModal = modalIds.some(id => {
+          const el = document.getElementById(id);
+          return el && !el.classList.contains('hidden');
+        });
+        if (hasOpenModal) return;
+
         if (state.activeTab !== 'quiz') return;
-        const isInputFocused = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+        const activeEl = document.activeElement;
+        const isInputFocused = Boolean(
+          activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)
+        );
 
         const hwArea = document.getElementById('hw-mode-area');
         const hwActiveView = document.getElementById('hw-active-view');

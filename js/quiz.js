@@ -106,10 +106,10 @@
       const homeDueBtn = document.getElementById('btn-home-due-review');
       const now = Date.now();
       const filtered = getFilteredVocab();
-      const dueTotal = filtered.filter(v => isVocabDueForSrs(v, now)).length;
+      const dueTotal = filtered.filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0).length;
       if (countEl) countEl.textContent = String(dueTotal);
 
-      const allDueTotal = state.vocab.filter(v => isVocabDueForSrs(v, now)).length;
+      const allDueTotal = state.vocab.filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0).length;
       if (navBadgeEl) {
         navBadgeEl.textContent = String(allDueTotal);
         navBadgeEl.classList.toggle('hidden', allDueTotal === 0);
@@ -197,6 +197,7 @@
         target.nextReview = Date.now();
         vocabItem.nextReview = target.nextReview;
       }
+      target.updatedAt = Date.now();
       saveVocab();
       if (state.activeTab === 'vocab') {
         renderVocabList();
@@ -287,6 +288,9 @@
     function saveDailyStats(stats, options = {}) {
       if (safeSetStorage(STORAGE_KEY_DAILY_STATS, JSON.stringify(stats)) && options?.touch !== false && typeof markLocalDataUpdated === 'function') {
         markLocalDataUpdated();
+        if (options?.autoSync !== false && typeof scheduleAutoCloudSync === 'function') {
+          scheduleAutoCloudSync();
+        }
       }
       updateDailyStatsUI();
     }
@@ -420,6 +424,7 @@
       vocabItem.nextReview = target.nextReview;
       vocabItem.wrongCount = target.wrongCount;
       vocabItem.learned = target.learned;
+      target.updatedAt = Date.now();
 
       saveVocab();
       if (state.activeTab === 'vocab') {
@@ -555,6 +560,7 @@
         active: true,
         mode: mode,
         questions: pool,
+        initialTotal: 0,
         currentIndex: 0,
         score: 0,
         missed: [],
@@ -1215,9 +1221,9 @@
       document.getElementById('flashcard-area')?.classList.add('hidden');
       document.getElementById('quiz-summary').classList.remove('hidden');
 
-      const total = state.quiz.questions.length;
+      const total = state.quiz.initialTotal || state.quiz.questions.length;
       const score = state.quiz.score;
-      const pct = Math.round((score / total) * 100);
+      const pct = total > 0 ? Math.round((score / total) * 100) : 0;
 
       document.getElementById('quiz-summary-score').textContent = `${score} / ${total} (${pct}%)`;
       const elapsedEl = document.getElementById('quiz-summary-time');
@@ -1287,6 +1293,7 @@ function startFlashcardMode(pool, mode) {
     active: false,
     mode: mode,
     questions: pool,
+    initialTotal: pool.length,
     currentIndex: 0,
     score: 0,
     missed: [],
@@ -1406,11 +1413,11 @@ function gradeFlashcard(rating) {
   const item = state.quiz.questions[state.quiz.currentIndex];
   if (!item) return;
   const normRating = typeof rating === 'boolean' ? (rating ? 'good' : 'again') : rating;
+  const alreadyMissed = state.quiz.missed.some(m => m.id === item.id || m.hanzi === item.hanzi);
   if (normRating === 'again') {
-    const alreadyMissed = state.quiz.missed.some(m => m.id === item.id || m.hanzi === item.hanzi);
     if (!alreadyMissed) state.quiz.missed.push(item);
     state.quiz.questions.push(item);
-  } else {
+  } else if (!alreadyMissed) {
     state.quiz.score++;
   }
   recordVocabAnswerResult(item, normRating);

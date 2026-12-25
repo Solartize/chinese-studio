@@ -306,6 +306,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
       openConfirm('Xóa Hán tự', `Bạn có chắc muốn xóa "${item.hanzi}" khỏi kho từ vựng?`, () => {
         state.vocab = state.vocab.filter(v => v.id !== id);
         state.selectedVocabIds.delete(id);
+        if (typeof recordDeletedItem === 'function') recordDeletedItem('vocab', id);
         saveVocab();
         renderLessonSelects();
         renderVocabList();
@@ -434,7 +435,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
     { "zh": "Cách diễn đạt tự nhiên như người bản xứ 2", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt ngắn gọn" }
   ]
 }`;
-      return await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 900, timeoutMs: 18000 });
+      return await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 4096, timeoutMs: 30000 });
     }
 
     function renderGrammarAIAnalysisHtml(res) {
@@ -648,6 +649,7 @@ Trả về JSON array, mỗi phần tử gồm:
         const item = aiExtractedItems[idx];
         if (!item) return;
 
+        const nowTs = Date.now();
         const existingIdx = state.vocab.findIndex(v => v.hanzi.trim() === item.hanzi);
         if (existingIdx !== -1) {
           const prev = state.vocab[existingIdx];
@@ -657,12 +659,13 @@ Trả về JSON array, mỗi phần tử gồm:
             pinyin: item.pinyin || prev.pinyin,
             pos: item.pos || prev.pos,
             hsk: item.hsk || prev.hsk,
-            note: item.note || prev.note
+            note: item.note || prev.note,
+            updatedAt: nowTs
           };
           updated++;
         } else {
           const { alreadyExists, ...cleanItem } = item;
-          state.vocab.unshift(cleanItem);
+          state.vocab.unshift({ ...cleanItem, updatedAt: nowTs });
           added++;
         }
       });
