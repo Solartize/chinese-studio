@@ -540,6 +540,11 @@
         startDictationMode(pool, mode);
         return;
       }
+      if (state.quizFormat === 'deep' && typeof startDeepStudyMode === 'function') {
+        startDeepStudyMode(pool, mode);
+        return;
+      }
+      if (typeof exitDeepStudyMode === 'function') exitDeepStudyMode();
 
       state.quiz = {
         ...state.quiz,
@@ -1262,6 +1267,7 @@ function exitStudySession() {
   clearAutoNextTimer();
   stopQuizCountdown();
   if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
+  if (typeof exitDeepStudyMode === 'function') exitDeepStudyMode();
   state.quiz.active = false;
   document.getElementById('quiz-stage')?.classList.add('hidden');
   document.getElementById('quiz-summary')?.classList.add('hidden');

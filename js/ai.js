@@ -1646,4 +1646,239 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
       recorder.start();
     }
 
+    // =========================================================================
+    // MODULE: DEEP MASTERY 3-STAGE — AI ROLEPLAY HELPERS
+    // =========================================================================
+    async function startDeepRoleplayWithAI(words = [], grammar = null, customScenario = '') {
+      const list = Array.isArray(words) ? words.filter(w => w && w.hanzi) : [];
+      if (list.length === 0) {
+        throw new Error('Không có từ vựng mục tiêu để tạo hội thoại.');
+      }
+      const wordListStr = list.map(w => `${w.hanzi} (${w.pinyin || ''}: ${w.meaning || ''})`).join('; ');
+      const grammarLine = grammar && (grammar.formula || grammar.name)
+        ? `- Cấu trúc ngữ pháp mục tiêu (tùy chọn): ${grammar.name || ''} (${grammar.formula || ''})`
+        : '';
+      const scenarioLine = String(customScenario || '').trim()
+        ? `- Tình huống người dùng yêu cầu: ${String(customScenario).trim()}`
+        : '- Hãy tự chọn 1 tình huống giao tiếp đời thường tự nhiên, gần gũi để học viên dễ lồng ghép các từ mục tiêu.';
+
+      const systemPrompt = 'Bạn là người bạn bản xứ Trung Quốc thân thiện, giúp học viên Việt Nam luyện phản xạ giao tiếp tiếng Trung. Luôn trả về duy nhất 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON. KHÔNG dùng dấu ngoặc kép (") bên trong nội dung câu nói hay bản dịch (dùng 「」 hoặc ‘’ nếu cần).';
+      const userPrompt = `Hãy khởi tạo 1 phiên hội thoại nhập vai ngắn (4–6 lượt) trình độ phù hợp với bộ từ sau:
+- Từ vựng mục tiêu: ${wordListStr}
+${grammarLine}
+${scenarioLine}
+
+Hãy đóng vai đối phương và nói câu mở đầu ngắn gọn, tự nhiên, khơi gợi để học viên trả lời và dùng được 1–2 từ mục tiêu.
+Trả về đúng JSON object:
+{
+  "scenarioTitle": "Tên tình huống ngắn bằng tiếng Việt",
+  "aiRole": "Vai của AI (VD: Đồng nghiệp / Chủ quán)",
+  "userRole": "Vai của học viên (VD: Khách hàng / Bạn thân)",
+  "openingLine": {
+    "zh": "Câu mở đầu tiếng Trung giản thể tự nhiên (1-2 câu ngắn)",
+    "pinyin": "Pinyin có dấu thanh đầy đủ",
+    "vi": "Nghĩa tiếng Việt tự nhiên"
+  }
+}`;
+
+      const res = await callAIJSON(systemPrompt, userPrompt, {
+        tier: 'fast',
+        maxOutputTokens: 2048,
+        timeoutMs: 30000
+      });
+
+      const opening = res?.openingLine || {};
+      const zh = String(opening.zh || '').trim();
+      if (!zh) {
+        throw new Error('AI không trả về câu mở đầu hợp lệ.');
+      }
+      return {
+        scenarioTitle: String(res?.scenarioTitle || customScenario || 'Hội thoại thực chiến').trim(),
+        aiRole: String(res?.aiRole || 'Đối phương').trim(),
+        userRole: String(res?.userRole || 'Bạn').trim(),
+        openingLine: {
+          zh,
+          pinyin: String(opening.pinyin || '').trim(),
+          vi: String(opening.vi || '').trim()
+        }
+      };
+    }
+
+    async function sendDeepRoleplayTurnWithAI({
+      words = [],
+      grammar = null,
+      scenario = '',
+      history = [],
+      userText = '',
+      audioBlob = null,
+      mimeType = 'audio/webm'
+    } = {}) {
+      if (typeof hasBackendConfig !== 'function' || !hasBackendConfig()) {
+        const err = new Error('Chưa cấu hình URL Backend hoặc Mã PIN cá nhân. Vui lòng mở mục "Đồng bộ" để thiết lập.');
+        err.code = 'NO_BACKEND_CONFIG';
+        throw err;
+      }
+
+      const list = Array.isArray(words) ? words.filter(w => w && w.hanzi) : [];
+      const wordListStr = list.map(w => `${w.hanzi} (${w.meaning || ''})`).join(', ');
+      const grammarStr = grammar && (grammar.formula || grammar.name)
+        ? `${grammar.name || ''} (${grammar.formula || ''})`
+        : '';
+      const recentHistory = (Array.isArray(history) ? history : []).slice(-10)
+        .map(m => `${m.role === 'user' ? 'Học viên' : 'AI'}: ${m.zh || ''}`)
+        .join('\n');
+
+      const isAudio = Boolean(audioBlob);
+      const systemInstruction = 'Bạn là bạn hội thoại bản xứ Trung Quốc kiêm giáo viên sửa lỗi nhẹ nhàng cho học viên Việt Nam. Luôn trả về duy nhất 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON. KHÔNG dùng dấu ngoặc kép (") bên trong giá trị chuỗi.';
+
+      const userPrompt = `Tình huống hội thoại: ${scenario || 'Giao tiếp đời thường'}
+Từ vựng mục tiêu cần khuyến khích học viên dùng: ${wordListStr}
+${grammarStr ? `Cấu trúc ngữ pháp mục tiêu: ${grammarStr}` : ''}
+
+Lịch sử hội thoại gần nhất:
+${recentHistory || '(Mới bắt đầu)'}
+
+${isAudio
+  ? 'Lượt này học viên TRẢ LỜI BẰNG GIỌNG NÓI (file audio đính kèm). Hãy nghe kỹ, chép lại chính xác câu tiếng Trung học viên nói vào "userTranscript", nhận xét siêu gọn thanh điệu/phát âm vào "pronunciationNote" (để chuỗi rỗng nếu phát âm ổn), rồi tiếp tục đối đáp tự nhiên.'
+  : `Lượt này học viên gõ câu trả lời: "${String(userText || '').trim()}"`}
+
+Hãy trả về đúng 1 JSON object:
+{
+  "userTranscript": "${isAudio ? 'Chữ Hán chính xác điều học viên vừa nói' : String(userText || '').trim()}",
+  "pronunciationNote": "${isAudio ? 'Nhận xét ngắn gọn 1 câu về thanh điệu/phát âm nếu có lỗi đáng chú ý, hoặc chuỗi rỗng' : ''}",
+  "inlineCorrection": "Sửa ngắn gọn bằng tiếng Việt nếu câu của học viên sai ngữ pháp hoặc bị dịch word-by-word (để chuỗi rỗng nếu đã tự nhiên)",
+  "usedTargetWords": ["chữ Hán chính xác từ danh sách mục tiêu mà học viên vừa dùng hợp lý trong lượt này"],
+  "usedGrammar": true hoặc false,
+  "aiReply": {
+    "zh": "Câu đáp lại tiếng Trung giản thể tự nhiên (1-2 câu ngắn, khơi gợi dùng tiếp các từ mục tiêu còn lại)",
+    "pinyin": "Pinyin có dấu thanh đầy đủ",
+    "vi": "Nghĩa tiếng Việt tự nhiên"
+  },
+  "shouldSuggestFinish": true hoặc false
+}`;
+
+      const parts = [];
+      if (isAudio) {
+        const rawMime = String(audioBlob?.type || mimeType || 'audio/webm');
+        const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+        const base64Audio = await blobToBase64(audioBlob);
+        parts.push({
+          inlineData: {
+            mimeType: cleanMime,
+            data: base64Audio
+          }
+        });
+      }
+      parts.push({ text: userPrompt });
+
+      const model = 'gemini-3.5-flash-lite';
+      const payload = {
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        contents: [
+          {
+            role: 'user',
+            parts
+          }
+        ],
+        generationConfig: {
+          temperature: 0.5,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: 'minimal' }
+        }
+      };
+
+      const data = await callBackendGemini(model, payload, 30000);
+      const res = extractJSONFromText(
+        extractGeminiResponseText(data, model, `Gemini (${model}): Không trả về lượt hội thoại hợp lệ.`)
+      );
+
+      const reply = res?.aiReply || {};
+      const replyZh = String(reply.zh || '').trim();
+      if (!replyZh) {
+        throw new Error('AI không trả về câu đối đáp hợp lệ.');
+      }
+
+      return {
+        userTranscript: String(res?.userTranscript || userText || '').trim(),
+        pronunciationNote: String(res?.pronunciationNote || '').trim(),
+        inlineCorrection: String(res?.inlineCorrection || '').trim(),
+        usedTargetWords: Array.isArray(res?.usedTargetWords)
+          ? res.usedTargetWords.map(w => String(w || '').trim()).filter(Boolean)
+          : [],
+        usedGrammar: Boolean(res?.usedGrammar),
+        aiReply: {
+          zh: replyZh,
+          pinyin: String(reply.pinyin || '').trim(),
+          vi: String(reply.vi || '').trim()
+        },
+        shouldSuggestFinish: Boolean(res?.shouldSuggestFinish)
+      };
+    }
+
+    async function finishDeepRoleplayWithAI({
+      words = [],
+      grammar = null,
+      scenario = '',
+      history = [],
+      usedWords = []
+    } = {}) {
+      const list = Array.isArray(words) ? words.filter(w => w && w.hanzi) : [];
+      const wordListStr = list.map(w => `${w.hanzi} (${w.meaning || ''})`).join(', ');
+      const usedStr = (Array.isArray(usedWords) ? usedWords : []).join(', ') || '(chưa dùng)';
+      const grammarStr = grammar && (grammar.formula || grammar.name)
+        ? `${grammar.name || ''} (${grammar.formula || ''})`
+        : '';
+      const transcript = (Array.isArray(history) ? history : [])
+        .map(m => `${m.role === 'user' ? 'Học viên' : 'AI'}: ${m.zh || ''}`)
+        .join('\n');
+
+      const systemPrompt = 'Bạn là giáo viên tiếng Trung bản ngữ chuyên nhận xét hội thoại thực chiến cho học viên Việt Nam. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON. KHÔNG dùng dấu ngoặc kép (") bên trong giá trị chuỗi.';
+      const userPrompt = `Tổng kết phiên hội thoại nhập vai sau:
+- Tình huống: ${scenario || 'Giao tiếp đời thường'}
+- Từ mục tiêu: ${wordListStr}
+- Các từ học viên đã dùng được: ${usedStr}
+${grammarStr ? `- Ngữ pháp mục tiêu: ${grammarStr}` : ''}
+
+Toàn bộ hội thoại:
+${transcript || '(Chưa có lượt nói nào)'}
+
+Trả về đúng 1 JSON object:
+{
+  "score": 85,
+  "summary": "Nhận xét tổng quan ngắn gọn 2 câu bằng tiếng Việt về độ tự nhiên và khả năng vận dụng từ",
+  "wordByWordNotes": ["1-3 điểm ngắn gọn chỉ ra lỗi dịch word-by-word hoặc sai ngữ pháp nổi bật (mảng rỗng nếu không có)"],
+  "naturalSuggestions": [
+    { "zh": "Câu diễn đạt tự nhiên như người bản xứ 1", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt" }
+  ]
+}`;
+
+      const res = await callAIJSON(systemPrompt, userPrompt, {
+        tier: 'deep',
+        maxOutputTokens: 4096,
+        timeoutMs: 30000
+      });
+
+      const rawScore = Number(res?.score);
+      return {
+        score: Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 75,
+        summary: String(res?.summary || 'Đã hoàn thành phiên hội thoại thực chiến!').trim(),
+        wordByWordNotes: Array.isArray(res?.wordByWordNotes)
+          ? res.wordByWordNotes.map(n => String(n || '').trim()).filter(Boolean).slice(0, 4)
+          : [],
+        naturalSuggestions: Array.isArray(res?.naturalSuggestions)
+          ? res.naturalSuggestions
+            .filter(s => s && String(s.zh || '').trim())
+            .slice(0, 3)
+            .map(s => ({
+              zh: String(s.zh || '').trim(),
+              pinyin: String(s.pinyin || '').trim(),
+              vi: String(s.vi || '').trim()
+            }))
+          : []
+      };
+    }
+
 

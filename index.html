@@ -459,7 +459,7 @@
       </div>
 
       <!-- Quiz Setup & Settings -->
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+      <div id="quiz-setup-card" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
         <!-- Card Header + Top-Right Shortcuts Button -->
         <div class="flex items-start justify-between gap-3">
           <div>
@@ -556,6 +556,7 @@
               <button type="button" data-quiz-format="flashcard" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Flashcard</button>
               <button type="button" data-quiz-format="handwriting" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luyện viết tay</button>
               <button type="button" data-quiz-format="dictation" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Nghe chép</button>
+              <button type="button" data-quiz-format="deep" class="quiz-format-btn px-3 py-1 rounded-lg text-xs font-medium transition">Luyện sâu (3 tầng)</button>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -674,6 +675,214 @@
               <input id="chk-auto-next" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
               <span>Tự động chuyển câu khi trả lời đúng</span>
             </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Deep Mastery 3-Stage + AI Roleplay Container -->
+      <div id="deep-study-area" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-7 shadow-sm space-y-5 animate-fade-in">
+        <!-- Top Stepper & Focus Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span data-deep-step="1" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white shadow-sm transition">1. Nghe &amp; Ngữ cảnh</span>
+            <span class="text-slate-400 text-xs">→</span>
+            <span data-deep-step="2" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 transition">2. Sản sinh mặt chữ</span>
+            <span class="text-slate-400 text-xs">→</span>
+            <span data-deep-step="3" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 transition">3. Hội thoại AI</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-deep-jump-roleplay" class="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200 dark:border-violet-800 text-xs font-semibold transition flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Nhảy tới Hội thoại AI</span>
+            </button>
+            <button type="button" data-action="exit-study" title="Thoát phiên luyện sâu" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Thoát phiên</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Target Words & Optional Grammar Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/70">
+          <div id="deep-target-chips" class="flex flex-wrap items-center gap-1.5"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="deep-grammar-select" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">Ngữ pháp:</label>
+            <select id="deep-grammar-select" class="max-w-[220px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+          </div>
+        </div>
+
+        <!-- Stage 1: Context / Audio Recognition -->
+        <div id="deep-stage1-view" class="space-y-5">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span class="text-blue-600 dark:text-blue-400 font-semibold">Tầng 1 • Khóa nhận diện &amp; ngữ cảnh</span>
+              <span id="deep-s1-progress">Câu 1 / 5</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="deep-s1-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300 w-0"></div>
+            </div>
+          </div>
+          <div class="text-center py-3 space-y-2">
+            <div id="deep-s1-prompt"></div>
+            <p id="deep-s1-sub" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400"></p>
+          </div>
+          <div id="deep-s1-options" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          <div id="deep-s1-feedback" class="hidden"></div>
+          <div class="flex justify-end">
+            <button type="button" id="btn-deep-s1-next" class="hidden px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition flex items-center gap-1.5">
+              <span>Câu tiếp theo</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage 2: Active Hanzi Production (Typing / HanziWriter) -->
+        <div id="deep-stage2-view" class="hidden space-y-5">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Tầng 2 • Khóa mặt chữ chủ động</span>
+                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5">
+                  <button type="button" data-deep-s2-submode="typing" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">Gõ Hán tự</button>
+                  <button type="button" data-deep-s2-submode="hanzi" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Viết nét chuẩn</button>
+                </div>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input id="chk-deep-s2-blind" type="checkbox" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Viết mù</span>
+                </label>
+              </div>
+              <span id="deep-s2-progress">Từ 1 / 5</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="deep-s2-progress-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-300 w-0"></div>
+            </div>
+          </div>
+
+          <div class="text-center space-y-1.5 py-2">
+            <div class="inline-flex items-center justify-center gap-2.5">
+              <div id="deep-s2-meaning" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white"></div>
+              <button type="button" id="btn-deep-s2-speak" title="Nghe phát âm" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div id="deep-s2-pinyin" class="text-sm font-medium"></div>
+            <p id="deep-s2-fallback-note" class="hidden text-xs text-amber-600 dark:text-amber-400"></p>
+          </div>
+
+          <!-- Submode A: Typing -->
+          <div id="deep-s2-typing-box" class="max-w-md mx-auto space-y-3">
+            <input id="deep-s2-input" type="text" autocomplete="off" placeholder="Gõ chữ Hán tương ứng..." class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-hanzi text-xl text-center focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-deep-s2-submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">Kiểm tra (Enter)</button>
+              <button type="button" id="btn-deep-s2-skip" class="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-sm font-medium transition">Không nhớ</button>
+            </div>
+          </div>
+
+          <!-- Submode B: HanziWriter Quiz -->
+          <div id="deep-s2-hanzi-box" class="hidden space-y-3 text-center">
+            <div id="deep-s2-hanzi-status" class="text-xs font-medium text-indigo-600 dark:text-indigo-400"></div>
+            <div id="deep-s2-writers" class="flex flex-wrap items-center justify-center gap-2.5"></div>
+            <div class="flex items-center justify-center gap-2">
+              <button type="button" id="btn-deep-s2-hint" class="px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-semibold transition">Gợi ý 1 nét</button>
+              <button type="button" id="btn-deep-s2-hanzi-skip" class="px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-xs font-medium transition">Bỏ qua từ này</button>
+            </div>
+          </div>
+
+          <div id="deep-s2-feedback" class="hidden max-w-md mx-auto"></div>
+          <div class="flex justify-end">
+            <button type="button" id="btn-deep-s2-next" class="hidden px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition flex items-center gap-1.5">
+              <span>Từ tiếp theo</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage 3: 2-Way AI Roleplay (Text + Direct Mic) -->
+        <div id="deep-stage3-view" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h3 id="deep-scenario-title" class="text-base font-bold text-slate-900 dark:text-white truncate">Hội thoại thực chiến AI</h3>
+                <span id="deep-roleplay-turn" class="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold shrink-0">Lượt 0/6</span>
+              </div>
+              <p id="deep-scenario-roles" class="text-xs text-slate-500 dark:text-slate-400">Hãy dùng tự nhiên các từ mục tiêu phía trên để đáp lại AI.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" id="btn-deep-toggle-pinyin" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">Ẩn Pinyin</button>
+              <button type="button" id="btn-deep-toggle-vi" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition">Ẩn dịch Việt</button>
+              <button type="button" id="btn-deep-regen-scenario" class="px-2.5 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200 dark:border-violet-800 text-xs font-medium transition flex items-center gap-1">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Đổi tình huống</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="deep-custom-scenario" type="text" placeholder="Tùy chọn: gõ tình huống bạn muốn nhập vai (VD: đặt món ăn, phỏng vấn)..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          </div>
+
+          <!-- Chat Log -->
+          <div id="deep-chat-log" class="min-h-[260px] max-h-[420px] overflow-y-auto p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-3"></div>
+
+          <!-- Suggest Finish Banner -->
+          <div id="deep-roleplay-suggest-finish" class="hidden p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-200">
+            <span>Bạn đã luyện khá đủ lượt rồi! Có thể chat tiếp hoặc bấm Tổng kết để AI nhận xét và cập nhật SRS.</span>
+          </div>
+
+          <!-- Dual Input Bar: Typing + Direct Mic + Finish -->
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input id="deep-chat-input" type="text" autocomplete="off" placeholder="Gõ câu tiếng Trung trả lời (Enter để gửi) hoặc bấm Mic để nói trực tiếp..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-hanzi text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="btn-deep-mic" title="Bấm để nói tiếng Trung trực tiếp (tối đa 20s)" class="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Nói</span>
+              </button>
+              <button type="button" id="btn-deep-send" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span>Gửi</span>
+              </button>
+              <button type="button" id="btn-deep-finish" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                <span>Tổng kết</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage 4: Deep Mastery Summary & SRS Overrides -->
+        <div id="deep-summary-view" class="hidden space-y-5">
+          <div class="text-center space-y-2">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+              <i data-lucide="award" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Hoàn thành Phiên Luyện Sâu!</h3>
+            <p id="deep-summary-score" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"></p>
+            <p id="deep-summary-msg" class="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto"></p>
+          </div>
+
+          <div id="deep-summary-notes-wrap" class="hidden p-4 rounded-xl bg-amber-50/80 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 space-y-1.5">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Lưu ý diễn đạt / Word-by-word:</h4>
+            <ul id="deep-summary-notes" class="space-y-1"></ul>
+          </div>
+
+          <div id="deep-summary-suggestions-wrap" class="hidden space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Gợi ý diễn đạt bản xứ:</h4>
+            <div id="deep-summary-suggestions" class="space-y-2"></div>
+          </div>
+
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tiến độ SRS đã cập nhật (có thể chỉnh nhanh):</h4>
+            <div id="deep-summary-words" class="space-y-2"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button type="button" id="btn-deep-restart" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center gap-2">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+              <span>Luyện sâu bộ từ mới</span>
+            </button>
+            <button type="button" data-action="exit-study" class="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition">
+              Quay lại cài đặt
+            </button>
           </div>
         </div>
       </div>
@@ -1635,13 +1844,14 @@
   </div>
 
   <!-- ==================== APPLICATION MODULES ==================== -->
-  <script defer src="js/storage.js?v=20261225_4"></script>
-  <script defer src="js/ai.js?v=20261225_4"></script>
-  <script defer src="js/vocab.js?v=20261225_4"></script>
-  <script defer src="js/quiz.js?v=20261225_4"></script>
-  <script defer src="js/handwriting.js?v=20261225_4"></script>
-  <script defer src="js/grammar.js?v=20261225_4"></script>
+  <script defer src="js/storage.js?v=20261225_5"></script>
+  <script defer src="js/ai.js?v=20261225_5"></script>
+  <script defer src="js/vocab.js?v=20261225_5"></script>
+  <script defer src="js/quiz.js?v=20261225_5"></script>
+  <script defer src="js/handwriting.js?v=20261225_5"></script>
+  <script defer src="js/deep-study.js?v=20261225_5"></script>
+  <script defer src="js/grammar.js?v=20261225_5"></script>
   <script defer src="js/modals.js?v=20261218_1"></script>
-  <script defer src="js/main.js?v=20261225_4"></script>
+  <script defer src="js/main.js?v=20261225_5"></script>
 </body>
 </html>

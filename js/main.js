@@ -1,6 +1,7 @@
 ﻿// ==================== MODULE: APP INITIALIZATION & EVENTS ====================
     function switchTab(tabName) {
       if (typeof stopActivePronunciationRecording === 'function') stopActivePronunciationRecording(true);
+      if (typeof stopDeepRoleplayRecording === 'function') stopDeepRoleplayRecording(true);
       state.activeTab = tabName;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       const target = document.getElementById(`tab-${tabName}`);
@@ -742,6 +743,47 @@
           activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable)
         );
 
+        if (typeof deepState !== 'undefined' && deepState.active && !isInputFocused) {
+          if (deepState.stage === 1) {
+            if (!deepState.stage1Answered && ['1', '2', '3', '4'].includes(e.key)) {
+              const opt = deepState.stage1Current?.options?.[Number(e.key) - 1];
+              if (opt) {
+                e.preventDefault();
+                submitDeepStage1Answer(opt.id);
+              }
+              return;
+            }
+            if (deepState.stage1Answered && e.key === 'Enter') {
+              e.preventDefault();
+              nextDeepStage1Item();
+              return;
+            }
+            if (e.key.toLowerCase() === 'r') {
+              const cur = deepState.stage1Current;
+              if (cur) {
+                e.preventDefault();
+                speakChinese(cur.kind === 'cloze' && cur.cloze?.fullZh ? cur.cloze.fullZh : cur.vocab?.hanzi);
+              }
+              return;
+            }
+          } else if (deepState.stage === 2) {
+            if (deepState.stage2Answered && e.key === 'Enter') {
+              e.preventDefault();
+              nextDeepStage2Item();
+              return;
+            }
+            if (e.key.toLowerCase() === 'r') {
+              const item = deepState.stage2Queue?.[deepState.stage2Index];
+              if (item?.hanzi) {
+                e.preventDefault();
+                speakChinese(item.hanzi);
+              }
+              return;
+            }
+          }
+          return;
+        }
+
         const hwArea = document.getElementById('hw-mode-area');
         const hwActiveView = document.getElementById('hw-active-view');
         const isHwActive = hwArea && !hwArea.classList.contains('hidden') && hwActiveView && !hwActiveView.classList.contains('hidden');
@@ -1300,6 +1342,79 @@
           const gid = e.target.id.replace('grammar-ai-input-', '');
           if (gid) checkGrammarCardSentenceWithAI(gid);
         }
+      });
+
+      // Deep Mastery 3-Stage events
+      document.getElementById('deep-study-area')?.addEventListener('click', (e) => {
+        const s1Opt = e.target.closest('[data-deep-s1-opt]');
+        if (s1Opt) {
+          submitDeepStage1Answer(s1Opt.getAttribute('data-deep-s1-opt'));
+          return;
+        }
+        if (e.target.closest('[data-deep-s1-speak]')) {
+          const cur = deepState?.stage1Current;
+          if (cur) speakChinese(cur.kind === 'cloze' && cur.cloze?.fullZh ? cur.cloze.fullZh : cur.vocab?.hanzi);
+          return;
+        }
+        const s2SubBtn = e.target.closest('[data-deep-s2-submode]');
+        if (s2SubBtn) {
+          setDeepStage2SubMode(s2SubBtn.getAttribute('data-deep-s2-submode'));
+          return;
+        }
+        const overrideBtn = e.target.closest('[data-deep-override-id]');
+        if (overrideBtn) {
+          overrideDeepSummaryWordSrs(
+            overrideBtn.getAttribute('data-deep-override-id'),
+            overrideBtn.getAttribute('data-deep-override-rating')
+          );
+          return;
+        }
+      });
+      document.getElementById('btn-deep-jump-roleplay')?.addEventListener('click', () => goToDeepStage(3));
+      document.getElementById('deep-grammar-select')?.addEventListener('change', (e) => {
+        if (typeof deepState !== 'undefined') {
+          deepState.grammarId = e.target.value || '';
+          renderDeepTargetChips();
+        }
+      });
+      document.getElementById('btn-deep-s1-next')?.addEventListener('click', nextDeepStage1Item);
+      document.getElementById('btn-deep-s2-speak')?.addEventListener('click', () => {
+        const item = deepState?.stage2Queue?.[deepState.stage2Index];
+        if (item?.hanzi) speakChinese(item.hanzi);
+      });
+      document.getElementById('chk-deep-s2-blind')?.addEventListener('change', (e) => setDeepStage2Blind(e.target.checked));
+      document.getElementById('btn-deep-s2-submit')?.addEventListener('click', submitDeepStage2Typing);
+      document.getElementById('btn-deep-s2-skip')?.addEventListener('click', skipDeepStage2Item);
+      document.getElementById('btn-deep-s2-hanzi-skip')?.addEventListener('click', skipDeepStage2Item);
+      document.getElementById('btn-deep-s2-hint')?.addEventListener('click', () => {
+        const w = deepState?.stage2Writers?.[deepState.stage2ActiveCharIdx];
+        if (w && typeof w.showHint === 'function') w.showHint();
+      });
+      document.getElementById('btn-deep-s2-next')?.addEventListener('click', nextDeepStage2Item);
+      document.getElementById('deep-s2-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (deepState.stage2Answered) nextDeepStage2Item();
+          else submitDeepStage2Typing();
+        }
+      });
+      document.getElementById('btn-deep-toggle-pinyin')?.addEventListener('click', toggleDeepRoleplayPinyin);
+      document.getElementById('btn-deep-toggle-vi')?.addEventListener('click', toggleDeepRoleplayVi);
+      document.getElementById('btn-deep-regen-scenario')?.addEventListener('click', () => {
+        const custom = (document.getElementById('deep-custom-scenario')?.value || '').trim();
+        initDeepStage3Roleplay(custom);
+      });
+      document.getElementById('btn-deep-send')?.addEventListener('click', sendDeepRoleplayTextTurn);
+      document.getElementById('deep-chat-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendDeepRoleplayTextTurn();
+        }
+      });
+      document.getElementById('btn-deep-mic')?.addEventListener('click', toggleDeepRoleplayMic);
+      document.getElementById('btn-deep-finish')?.addEventListener('click', finishDeepStudySession);
+      document.getElementById('btn-deep-restart')?.addEventListener('click', () => {
+        startDeepStudyMode(null, deepState.sourceMode || 'quick10');
       });
 
       switchTab('vocab');
