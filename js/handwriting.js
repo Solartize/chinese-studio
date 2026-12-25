@@ -283,8 +283,15 @@ function startHandwritingMode(customList = null, preserveOrder = false, mode = n
   } else if (hwMode === 'srs') {
     const now = Date.now();
     list = getFilteredVocab()
-      .filter(v => (v.learned || (Number(v.repetitions) || 0) > 0) && (Number(v.nextReview) || 0) <= now)
-      .sort((a, b) => (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0));
+      .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
+      .sort((a, b) => {
+        const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
+        const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
+        if (aDue !== bDue) return aDue - bDue;
+        const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
+        if (wrongDiff !== 0) return wrongDiff;
+        return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
+      });
     shouldPreserveOrder = true;
   } else {
     list = getHwVocabData();

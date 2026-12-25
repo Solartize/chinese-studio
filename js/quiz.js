@@ -1187,7 +1187,7 @@
       window.lucide?.createIcons({ root: document.getElementById('quiz-feedback') });
 
       if (isCorrect && state.autoNext) {
-        const delayMs = state.autoSpeak ? (state.speechRate === 0.75 ? 1800 : 1500) : 900;
+        const delayMs = state.autoSpeak ? (Number(state.speechRate) < 0.9 ? 1800 : 1500) : 900;
         autoNextTimer = setTimeout(() => {
           autoNextTimer = null;
           nextQuizQuestion();

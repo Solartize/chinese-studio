@@ -1,11 +1,14 @@
 ﻿// ==================== MODULE: CLOUD RUN GEMINI AI HELPERS ====================
     function extractJSONFromText(rawText) {
-      const cleaned = String(rawText || '')
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/, '')
-        .trim();
+      const sanitizeTrailingCommas = (str) => String(str || '').replace(/,\s*([}\]])/g, '$1');
+      const cleaned = sanitizeTrailingCommas(
+        String(rawText || '')
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/, '')
+          .trim()
+      );
       try {
         return JSON.parse(cleaned);
       } catch (_) {
@@ -14,7 +17,7 @@
         const start = (startArr !== -1 && (startObj === -1 || startArr < startObj)) ? startArr : startObj;
         const end = start === startArr ? cleaned.lastIndexOf(']') : cleaned.lastIndexOf('}');
         if (start !== -1 && end > start) {
-          return JSON.parse(cleaned.slice(start, end + 1));
+          return JSON.parse(sanitizeTrailingCommas(cleaned.slice(start, end + 1)));
         }
         throw new Error('Invalid JSON');
       }
@@ -94,7 +97,7 @@
       const tier = options.tier === 'deep' ? 'deep' : 'fast';
       const isFast = tier === 'fast';
       const model = isFast ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
-      const maxOutputTokens = Number(options.maxOutputTokens) || (isFast ? 700 : 950);
+      const maxOutputTokens = Number(options.maxOutputTokens) || (isFast ? 700 : 4096);
       const generationConfig = {
         temperature: 0.5,
         maxOutputTokens,
@@ -125,7 +128,11 @@
         const msg = typeof data.error === 'string' ? data.error : (data.error.message || JSON.stringify(data.error));
         throw new Error(`Gemini (${model}): ${msg}`);
       }
-      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const candidate = data?.candidates?.[0];
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        throw new Error(`Gemini (${model}): Phản hồi AI bị cắt ngắn do vượt giới hạn token. Vui lòng thử lại.`);
+      }
+      const parts = candidate?.content?.parts || [];
       const text = parts
         .filter(p => !p.thought && typeof p.text === 'string')
         .map(p => p.text)
@@ -191,7 +198,7 @@
     async function callAIJSON(systemInstruction, prompt, options = {}) {
       const tier = options.tier === 'deep' ? 'deep' : 'fast';
       const timeoutMs = Number(options.timeoutMs) || 20000;
-      const maxOutputTokens = Number(options.maxOutputTokens) || (tier === 'fast' ? 700 : 950);
+      const maxOutputTokens = Number(options.maxOutputTokens) || (tier === 'fast' ? 700 : 4096);
 
       if (typeof hasBackendConfig !== 'function' || !hasBackendConfig()) {
         const err = new Error('Chưa cấu hình URL Backend hoặc Mã PIN cá nhân. Vui lòng mở mục "Đồng bộ" để thiết lập.');
@@ -981,6 +988,7 @@ Trả về JSON array với đúng cấu trúc:
         const wordListText = picked.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
         const systemPrompt = 'Bạn là giáo viên tiếng Trung chuyên luyện đọc hiểu HSK 3. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích ngoài JSON.';
         const userPrompt = `Viết 1 đoạn hội thoại hoặc câu chuyện ngắn (5 đến 7 câu) trình độ HSK 3 thật tự nhiên, mạch lạc, lồng ghép tự nhiên các từ vựng mục tiêu sau: ${wordListText}.
+Lưu ý quan trọng: KHÔNG dùng dấu ngoặc kép (") bên trong nội dung lời thoại hay bản dịch (nếu cần trích dẫn thì dùng 「」 hoặc ‘’) để tránh làm hỏng định dạng JSON.
 Trả về đúng JSON object theo mẫu:
 {
   "title": "Tiêu đề ngắn bằng tiếng Việt (kèm tiêu đề tiếng Trung)",
@@ -990,7 +998,7 @@ Trả về đúng JSON object theo mẫu:
   ]
 }`;
 
-        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 1000, timeoutMs: 20000 });
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 4096, timeoutMs: 30000 });
         if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
           throw new Error('AI không trả về đoạn hội thoại hợp lệ.');
         }
@@ -1106,6 +1114,7 @@ Trả về đúng JSON object theo mẫu:
         const wordListText = picked.map(v => `${v.hanzi} (${v.pinyin || ''}: ${v.meaning})`).join('; ');
         const systemPrompt = 'Bạn là giáo viên tiếng Trung giàu kinh nghiệm. Chỉ trả về đúng 1 JSON object hợp lệ, không markdown, không giải thích thêm.';
         const userPrompt = `Viết 1 đoạn hội thoại ngắn hoặc đoạn văn tiếng Trung tự nhiên, dễ hiểu (khoảng 4–6 câu) lồng ghép toàn bộ các từ vựng sau: ${wordListText}.
+Lưu ý quan trọng: KHÔNG dùng dấu ngoặc kép (") bên trong nội dung lời thoại hay bản dịch (nếu cần trích dẫn thì dùng 「」 hoặc ‘’) để tránh làm hỏng định dạng JSON.
 Trả về đúng JSON object theo mẫu:
 {
   "title": "Tiêu đề ngắn bằng tiếng Việt (kèm tiếng Trung nếu phù hợp)",
@@ -1115,7 +1124,7 @@ Trả về đúng JSON object theo mẫu:
   ]
 }`;
 
-        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 950, timeoutMs: 15000 });
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'deep', maxOutputTokens: 4096, timeoutMs: 30000 });
         if (!res || !Array.isArray(res.lines) || res.lines.length === 0) {
           throw new Error('AI không trả về bài đọc hợp lệ.');
         }
