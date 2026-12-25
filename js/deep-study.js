@@ -216,6 +216,7 @@ function showDeepStageView(stageNum) {
 
 function goToDeepStage(stageNum) {
   if (!deepState.active) return;
+  deepState.stage2Writers = [];
   if (stageNum === 1) {
     deepState.stage = 1;
     showDeepStageView(1);
@@ -650,18 +651,18 @@ function renderDeepChatMessages() {
     if (msg.role === 'user') {
       return `
         <div class="flex justify-end">
-          <div class="max-w-[85%] rounded-2xl rounded-br-md bg-blue-600 text-white px-4 py-2.5 shadow-sm space-y-1">
+          <div class="deep-bubble-user rounded-2xl bg-blue-600 text-white px-4 py-2.5 shadow-sm space-y-1">
             <div class="flex items-center justify-end gap-1.5">
               ${msg.isAudio ? '<i data-lucide="mic" class="w-3.5 h-3.5 opacity-80 shrink-0"></i>' : ''}
               <span class="font-hanzi text-base font-medium leading-relaxed">${escapeHtml(msg.zh || '')}</span>
             </div>
             ${msg.pronunciationNote ? `
-              <div class="text-[11px] bg-white/15 rounded-lg px-2 py-1 text-blue-50">
+              <div class="deep-badge-pron text-[11px] rounded-lg px-2 py-1 text-blue-50">
                 <strong>Phát âm:</strong> ${escapeHtml(msg.pronunciationNote)}
               </div>
             ` : ''}
             ${msg.inlineCorrection ? `
-              <div class="text-[11px] bg-amber-400/25 border border-amber-300/40 rounded-lg px-2 py-1 text-amber-50">
+              <div class="deep-badge-corr text-[11px] rounded-lg px-2 py-1 text-amber-50">
                 <strong>Gợi ý tự nhiên:</strong> ${escapeHtml(msg.inlineCorrection)}
               </div>
             ` : ''}
@@ -672,7 +673,7 @@ function renderDeepChatMessages() {
 
     return `
       <div class="flex justify-start">
-        <div class="max-w-[88%] rounded-2xl rounded-bl-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 shadow-sm space-y-1">
+        <div class="deep-bubble-ai rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 shadow-sm space-y-1">
           <div class="flex items-start justify-between gap-2.5">
             <div class="font-hanzi text-base font-medium text-slate-900 dark:text-white leading-relaxed">${escapeHtml(msg.zh || '')}</div>
             <button type="button" data-speak-text="${escapeHtml(msg.zh || '')}" title="Nghe câu này" class="p-1.5 rounded-lg bg-white/80 dark:bg-slate-900/60 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/40 transition shrink-0">
@@ -689,7 +690,7 @@ function renderDeepChatMessages() {
   if (rp.loading) {
     parts.push(`
       <div class="flex justify-start">
-        <div class="rounded-2xl rounded-bl-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 space-y-2 w-64 animate-pulse">
+        <div class="deep-bubble-ai deep-skeleton rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 space-y-2">
           <div class="h-3.5 bg-slate-300 dark:bg-slate-600 rounded w-3/4"></div>
           <div class="h-2.5 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
         </div>
@@ -756,6 +757,7 @@ async function initDeepStage3Roleplay(customScenario = '') {
       speakChinese(res.openingLine.zh);
     }
   } catch (err) {
+    rp.initialized = false;
     showToast?.(`Lỗi khởi tạo Hội thoại AI: ${err?.message || 'Không thể kết nối Backend'}`, 'error');
   } finally {
     rp.loading = false;
@@ -784,11 +786,12 @@ async function handleDeepRoleplayTurnPayload({ userText = '', audioBlob = null, 
   renderDeepChatMessages();
 
   try {
+    const historyForPrompt = isAudio ? rp.messages : rp.messages.slice(0, -1);
     const res = await sendDeepRoleplayTurnWithAI({
       words: deepState.batch,
       grammar: getSelectedDeepGrammar(),
       scenario: rp.scenarioTitle,
-      history: rp.messages,
+      history: historyForPrompt,
       userText: isAudio ? '' : String(userText).trim(),
       audioBlob,
       mimeType
