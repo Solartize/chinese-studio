@@ -135,8 +135,12 @@
         container.innerHTML = `<p class="text-xs text-slate-500 dark:text-slate-400 text-center py-4">Chưa có chủ đề nào. Hãy thêm chủ đề mới ở trên!</p>`;
         return;
       }
+      const topicCounts = new Map();
+      state.vocab.forEach(v => {
+        if (v.topic) topicCounts.set(v.topic, (topicCounts.get(v.topic) || 0) + 1);
+      });
       container.innerHTML = state.topics.map(t => {
-        const count = state.vocab.filter(v => v.topic === t).length;
+        const count = topicCounts.get(t) || 0;
         return `
           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <div class="flex items-center gap-2 min-w-0">
@@ -185,9 +189,11 @@
       openConfirm('Xóa chủ đề', `Xóa chủ đề "${topicName}"? Các từ thuộc chủ đề này sẽ chuyển về chưa phân loại.`, () => {
         state.topics = state.topics.filter(t => t !== topicName);
         let changed = false;
+        const nowTs = Date.now();
         state.vocab.forEach(v => {
           if (v.topic === topicName) {
             v.topic = '';
+            v.updatedAt = nowTs;
             changed = true;
           }
         });
@@ -200,31 +206,42 @@
       });
     };
 
-    window.toggleSelectVocab = function(id) {
+    window.toggleSelectVocab = function(id, checkboxEl = null) {
       if (state.selectedVocabIds.has(id)) state.selectedVocabIds.delete(id);
       else state.selectedVocabIds.add(id);
+      const isChecked = state.selectedVocabIds.has(id);
+      const card = checkboxEl?.closest('[data-vocab-card]');
+      if (card) {
+        card.classList.toggle('border-indigo-400', isChecked);
+        card.classList.toggle('dark:border-indigo-600', isChecked);
+        card.classList.toggle('ring-1', isChecked);
+        card.classList.toggle('ring-indigo-300', isChecked);
+        card.classList.toggle('dark:ring-indigo-700', isChecked);
+        card.classList.toggle('border-slate-200', !isChecked);
+        card.classList.toggle('dark:border-slate-800', !isChecked);
+      }
       updateBulkTopicBar();
     };
 
-    function updateVocabSelectAllButtonUI() {
+    function updateVocabSelectAllButtonUI(filtered = null) {
       const btn = document.getElementById('btn-vocab-select-all');
       if (!btn) return;
-      const filtered = getFilteredVocabList();
-      const allSelected = filtered.length > 0 && filtered.every(item => state.selectedVocabIds.has(item.id));
+      const list = filtered || getFilteredVocabList();
+      const allSelected = list.length > 0 && list.every(item => state.selectedVocabIds.has(item.id));
       btn.innerHTML = allSelected
         ? `<i data-lucide="square" class="w-4 h-4 text-slate-500"></i><span>Bỏ chọn tất cả</span>`
         : `<i data-lucide="check-square" class="w-4 h-4 text-indigo-500"></i><span>Chọn tất cả</span>`;
       window.lucide?.createIcons({ root: btn });
     }
 
-    function updateBulkTopicBar() {
+    function updateBulkTopicBar(filtered = null) {
       const bar = document.getElementById('vocab-bulk-topic-bar');
       const countEl = document.getElementById('vocab-selected-count');
       if (!bar || !countEl) return;
       const count = state.selectedVocabIds.size;
       countEl.textContent = count;
       bar.classList.toggle('hidden', count === 0);
-      updateVocabSelectAllButtonUI();
+      updateVocabSelectAllButtonUI(filtered);
     }
 
     function updateVocabListFilterUI() {
@@ -250,7 +267,7 @@
         if (state.vocabListFilter === 'learned' && !item.learned) return false;
         if (state.vocabListFilter === 'wrong' && (Number(item.wrongCount) || 0) <= 0) return false;
         if (state.vocabListFilter === 'leech' && (Number(item.wrongCount) || 0) < 3) return false;
-        const itemPos = normalizePosLabel(item.pos || item.slot || '');
+        const itemPos = normalizePosLabel(item.pos || '');
         if (posFilter !== 'all' && itemPos !== posFilter) return false;
         if (hskFilter !== 'all' && (item.hsk || '') !== hskFilter) return false;
         if (lessonFilter !== 'all' && (item.lesson || '') !== lessonFilter) return false;
@@ -299,7 +316,7 @@
             ${state.vocab.length === 0 ? 'Chưa có Hán tự nào. Hãy thêm từ đầu tiên ở phía trên!' : 'Không tìm thấy Hán tự nào khớp với bộ lọc hiện tại.'}
           </div>`;
         paginationBox?.classList.add('hidden');
-        updateBulkTopicBar();
+        updateBulkTopicBar(filtered);
         return;
       }
 
@@ -317,7 +334,7 @@
       }
 
       container.innerHTML = visibleItems.map(item => {
-        const posLabel = normalizePosLabel(item.pos || item.slot || '');
+        const posLabel = normalizePosLabel(item.pos || '');
         const isChecked = state.selectedVocabIds.has(item.id);
         const now = Date.now();
         const nextRev = Number(item.nextReview) || 0;
@@ -341,7 +358,7 @@
           srsBadgeHtml = `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800">Đến hạn ôn</span>`;
         }
         return `
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border ${isChecked ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-300 dark:ring-indigo-700' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3">
+          <div data-vocab-card class="bg-white dark:bg-slate-900 rounded-2xl border ${isChecked ? 'border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-300 dark:ring-indigo-700' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-start gap-2.5">
                 <input type="checkbox" ${isChecked ? 'checked' : ''} data-vocab-select-id="${escapeHtml(item.id)}" title="Chọn để gán chủ đề" class="mt-1.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
@@ -389,7 +406,7 @@
           </div>
         `;
       }).join('');
-      updateBulkTopicBar();
+      updateBulkTopicBar(filtered);
       updateVocabProgressStats();
       window.lucide?.createIcons({ root: container });
     }
@@ -418,7 +435,7 @@
           <input type="text" data-ex-field="pinyin" value="${escapeHtml(ex.pinyin || '')}" placeholder="Pinyin (tùy chọn)" class="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
           <input type="text" data-ex-field="vi" value="${escapeHtml(ex.vi || '')}" placeholder="Nghĩa tiếng Việt" class="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
           <div class="sm:col-span-1 flex justify-end">
-            <button type="button" onclick="removeVocabExampleRow(${idx})" title="Xóa ví dụ" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+            <button type="button" data-remove-vocab-ex="${idx}" title="Xóa ví dụ" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
           </div>
@@ -756,17 +773,7 @@
     let aiExtractedItems = [];
 
     async function replayDetailStrokeOrder() {
-      for (const writer of detailWriters) {
-        if (!writer || writer.__loadFailed || typeof writer.animateCharacter !== 'function') continue;
-        await new Promise(resolve => {
-          try {
-            const p = writer.animateCharacter({ onComplete: resolve });
-            if (p && typeof p.catch === 'function') p.catch(() => resolve());
-          } catch (_) {
-            resolve();
-          }
-        });
-      }
+      return replayStrokeWriters(detailWriters);
     }
 
     window.openVocabDetailModal = function(id) {
@@ -801,7 +808,7 @@
       const speakBtn = document.getElementById('btn-detail-speak');
       if (speakBtn) speakBtn.setAttribute('data-speak-text', item.hanzi || '');
 
-      const posLabel = normalizePosLabel(item.pos || item.slot || '');
+      const posLabel = normalizePosLabel(item.pos || '');
       const badges = [];
       badges.push(`<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${item.learned ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'}">${item.learned ? 'Đã học' : 'Chưa học'}</span>`);
       if (posLabel) badges.push(`<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">${escapeHtml(posLabel)}</span>`);

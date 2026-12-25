@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v19';
+const CACHE_VERSION = 'v21';
 const CACHE_NAME = `hanzi-studio-static-${CACHE_VERSION}`;
 const DATA_CACHE_NAME = `hanzi-studio-data-${CACHE_VERSION}`;
 const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
@@ -6,6 +6,7 @@ const ACTIVE_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME]);
 const CORE_ASSETS = [
   './',
   './index.html',
+  './tailwind.min.css',
   './style.css',
   './manifest.json',
   './icon.svg',
@@ -25,7 +26,6 @@ const DATA_ASSETS = [
 ];
 
 const CDN_HOSTS = new Set([
-  'cdn.tailwindcss.com',
   'unpkg.com',
   'cdn.jsdelivr.net',
   'fonts.googleapis.com',
@@ -105,7 +105,7 @@ self.addEventListener('fetch', (event) => {
   // 3. Static app files (HTML, CSS, JS, manifest, icons): Stale-While-Revalidate for fast loads + background cache update
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.match(req, { ignoreSearch: true }).then((cached) => {
+      cache.match(req).then((cached) => {
         const networkFetch = fetch(req)
           .then((res) => {
             if (res && res.status === 200) {
@@ -113,7 +113,7 @@ self.addEventListener('fetch', (event) => {
             }
             return res;
           })
-          .catch(() => cached || caches.match('./index.html', { ignoreSearch: true }));
+          .catch(() => cached || cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? cache.match('./index.html', { ignoreSearch: true }) : undefined));
         // HTML navigation prefers fresh network; CSS/JS/icons serve cached immediately and revalidate
         if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
           return networkFetch;

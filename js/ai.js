@@ -273,13 +273,12 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
   "note": "mẹo nhớ chiết tự bộ thủ ngắn gọn bằng tiếng Việt"
 }`;
 
-        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 600, timeoutMs: 15000 });
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 2048, timeoutMs: 20000 });
         if (res?.pinyin) document.getElementById('vocab-pinyin').value = String(res.pinyin).trim();
         if (res?.meaning) document.getElementById('vocab-meaning').value = String(res.meaning).trim();
 
         const normalizedPos = normalizePosLabel(res?.pos || '');
-        const validPos = ['Danh từ', 'Động từ', 'Tính từ', 'Trạng từ', 'Đại từ', 'Lượng từ', 'Cụm từ'];
-        if (validPos.includes(normalizedPos)) {
+        if (POS_OPTIONS.includes(normalizedPos)) {
           document.getElementById('vocab-pos').value = normalizedPos;
         }
 
@@ -350,7 +349,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
   ]
 }`;
 
-        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 600, timeoutMs: 15000 });
+        const res = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 2048, timeoutMs: 20000 });
         if (res?.name) document.getElementById('grammar-name').value = String(res.name).trim();
         if (res?.note) document.getElementById('grammar-note').value = String(res.note).trim();
 
@@ -411,6 +410,7 @@ Không thêm markdown \`\`\`json hay giải thích ngoài lề.`;
         vi: String(s.vi || '').trim(),
         zh: String(s.zh || '').trim()
       })).filter(s => s.vi);
+      g.updatedAt = Date.now();
 
       state.practice.hasUnsavedAI = false;
       saveGrammar();
@@ -498,7 +498,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
       const inp = document.getElementById(`grammar-ai-input-${grammarId}`);
       const fb = document.getElementById(`grammar-ai-feedback-${grammarId}`);
       const btn = document.getElementById(`btn-grammar-ai-check-${grammarId}`);
-      if (!inp || !fb || !btn) return;
+      if (!inp || !fb || !btn || btn.disabled) return;
 
       const sentence = (inp.value || '').trim();
       if (!sentence) {
@@ -511,6 +511,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
 
       const origHtml = btn.innerHTML;
       btn.disabled = true;
+      inp.disabled = true;
       btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Đang chấm...</span>`;
       window.lucide?.createIcons({ root: btn });
 
@@ -528,6 +529,7 @@ Hãy phân tích ngắn gọn, súc tích bằng tiếng Việt theo đúng 3 ý
         showToast(`Lỗi AI chấm câu: ${err.message || 'Không thể kết nối Backend Cloud Run'}`, 'error');
       } finally {
         btn.disabled = false;
+        inp.disabled = false;
         btn.innerHTML = origHtml;
         window.lucide?.createIcons({ root: btn });
       }
@@ -578,7 +580,7 @@ Trả về JSON array, mỗi phần tử gồm:
   "note": "mẹo nhớ hoặc ngữ cảnh ngắn gọn"
 }`;
 
-        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 800, timeoutMs: 20000 });
+        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 4096, timeoutMs: 30000 });
         if (!Array.isArray(raw) || raw.length === 0) {
           throw new Error('AI không trích xuất được từ vựng nào.');
         }
@@ -785,7 +787,7 @@ Trả về JSON array với đúng cấu trúc:
   { "hanzi": "từ gốc chính xác", "zh": "Câu ví dụ tiếng Trung", "pinyin": "Pinyin có dấu thanh", "vi": "Nghĩa tiếng Việt" }
 ]`;
 
-        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 800, timeoutMs: 25000 });
+        const raw = await callAIJSON(systemPrompt, userPrompt, { tier: 'fast', maxOutputTokens: 2048, timeoutMs: 25000 });
         if (!Array.isArray(raw) || raw.length === 0) {
           throw new Error('AI không trả về danh sách câu ví dụ hợp lệ.');
         }
@@ -802,6 +804,7 @@ Trả về JSON array với đúng cấu trúc:
           if (!Array.isArray(target.examples)) target.examples = [];
           if (!target.examples.some(ex => ex.zh === zh)) {
             target.examples.push({ zh, pinyin, vi });
+            target.updatedAt = Date.now();
             updatedCount++;
           }
         });
@@ -825,7 +828,6 @@ Trả về JSON array với đúng cấu trúc:
     }
 
     let detailAiEtymology = null;
-    let activeSpeechRec = null;
 
     async function generateDetailAIEtymology() {
       const item = state.vocab.find(v => v.id === detailCurrentVocabId);
@@ -919,33 +921,33 @@ Trả về JSON array với đúng cấu trúc:
     let vocabMiniStoryShowPinyin = true;
     let vocabMiniStoryShowVi = true;
 
-    function renderVocabMiniStoryCard() {
-      const card = document.getElementById('vocab-mini-story-card');
-      if (!card || !vocabMiniStoryData) return;
+    function renderStoryReadingCard(data, cfg) {
+      const card = document.getElementById(cfg.cardId);
+      if (!card || !data) return;
 
-      const titleEl = document.getElementById('vocab-story-title');
-      if (titleEl) titleEl.textContent = vocabMiniStoryData.title || 'Đoạn hội thoại HSK 3';
+      const titleEl = document.getElementById(cfg.titleId);
+      if (titleEl) titleEl.textContent = data.title || cfg.defaultTitle;
 
-      const targetsEl = document.getElementById('vocab-story-targets');
+      const targetsEl = document.getElementById(cfg.targetsId);
       if (targetsEl) {
-        targetsEl.innerHTML = (vocabMiniStoryData.targetWords || []).map(w =>
+        targetsEl.innerHTML = (data.targetWords || []).map(w =>
           `<span class="text-xs font-hanzi font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">${escapeHtml(w)}</span>`
         ).join('');
       }
 
-      const pyBtn = document.getElementById('btn-vocab-story-toggle-pinyin');
-      const viBtn = document.getElementById('btn-vocab-story-toggle-vi');
-      if (pyBtn) pyBtn.textContent = vocabMiniStoryShowPinyin ? 'Ẩn Pinyin' : 'Hiện Pinyin';
-      if (viBtn) viBtn.textContent = vocabMiniStoryShowVi ? 'Ẩn dịch Việt' : 'Hiện dịch Việt';
+      const pyBtn = document.getElementById(cfg.pyBtnId);
+      const viBtn = document.getElementById(cfg.viBtnId);
+      if (pyBtn) pyBtn.textContent = cfg.showPinyin ? 'Ẩn Pinyin' : 'Hiện Pinyin';
+      if (viBtn) viBtn.textContent = cfg.showVi ? cfg.hideViLabel : cfg.showViLabel;
 
-      const linesEl = document.getElementById('vocab-story-lines');
+      const linesEl = document.getElementById(cfg.linesId);
       if (linesEl) {
-        linesEl.innerHTML = (vocabMiniStoryData.lines || []).map(line => `
+        linesEl.innerHTML = (data.lines || []).map(line => `
           <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
             <div class="space-y-1 flex-1 min-w-0">
-              <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-relaxed">${highlightTargetWordsInZh(line.zh, vocabMiniStoryData.targetWords)}</div>
-              ${vocabMiniStoryShowPinyin && line.pinyin ? `<div class="text-xs sm:text-sm font-medium">${renderColoredPinyin(line.pinyin)}</div>` : ''}
-              ${vocabMiniStoryShowVi && line.vi ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">${escapeHtml(line.vi)}</div>` : ''}
+              <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-relaxed">${highlightTargetWordsInZh(line.zh, data.targetWords)}</div>
+              ${cfg.showPinyin && line.pinyin ? `<div class="text-xs sm:text-sm font-medium">${renderColoredPinyin(line.pinyin)}</div>` : ''}
+              ${cfg.showVi && line.vi ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">${escapeHtml(line.vi)}</div>` : ''}
             </div>
             <button type="button" data-speak-text="${escapeHtml(line.zh || '')}" title="Nghe câu này" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
               <i data-lucide="volume-2" class="w-4 h-4"></i>
@@ -957,10 +959,30 @@ Trả về JSON array với đúng cấu trúc:
       window.lucide?.createIcons({ root: card });
     }
 
-    function playVocabMiniStoryAll() {
-      if (!vocabMiniStoryData || !Array.isArray(vocabMiniStoryData.lines) || vocabMiniStoryData.lines.length === 0) return;
-      const fullText = vocabMiniStoryData.lines.map(l => String(l.zh || '').trim()).filter(Boolean).join('。');
+    function playStoryLinesAll(data) {
+      if (!data || !Array.isArray(data.lines) || data.lines.length === 0) return;
+      const fullText = data.lines.map(l => String(l.zh || '').trim()).filter(Boolean).join('。');
       if (fullText) speakChinese(fullText);
+    }
+
+    function renderVocabMiniStoryCard() {
+      renderStoryReadingCard(vocabMiniStoryData, {
+        cardId: 'vocab-mini-story-card',
+        titleId: 'vocab-story-title',
+        targetsId: 'vocab-story-targets',
+        pyBtnId: 'btn-vocab-story-toggle-pinyin',
+        viBtnId: 'btn-vocab-story-toggle-vi',
+        linesId: 'vocab-story-lines',
+        defaultTitle: 'Đoạn hội thoại HSK 3',
+        showPinyin: vocabMiniStoryShowPinyin,
+        showVi: vocabMiniStoryShowVi,
+        hideViLabel: 'Ẩn dịch Việt',
+        showViLabel: 'Hiện dịch Việt'
+      });
+    }
+
+    function playVocabMiniStoryAll() {
+      playStoryLinesAll(vocabMiniStoryData);
     }
 
     async function generateVocabMiniStoryWithAI(triggerBtnId = 'btn-vocab-mini-story') {
@@ -1031,45 +1053,23 @@ Trả về đúng JSON object theo mẫu:
     }
 
     function renderAIReadingCard() {
-      const card = document.getElementById('ai-reading-card');
-      if (!card || !aiReadingData) return;
-
-      document.getElementById('ai-reading-title').textContent = aiReadingData.title || 'Đoạn hội thoại / đọc hiểu';
-      const targetsEl = document.getElementById('ai-reading-targets');
-      if (targetsEl) {
-        targetsEl.innerHTML = (aiReadingData.targetWords || []).map(w =>
-          `<span class="text-xs font-hanzi font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">${escapeHtml(w)}</span>`
-        ).join('');
-      }
-
-      const pyBtn = document.getElementById('btn-ai-reading-toggle-pinyin');
-      const viBtn = document.getElementById('btn-ai-reading-toggle-vi');
-      if (pyBtn) pyBtn.textContent = aiReadingShowPinyin ? 'Ẩn Pinyin' : 'Hiện Pinyin';
-      if (viBtn) viBtn.textContent = aiReadingShowVi ? 'Ẩn nghĩa' : 'Hiện nghĩa';
-
-      const linesEl = document.getElementById('ai-reading-lines');
-      if (linesEl) {
-        linesEl.innerHTML = (aiReadingData.lines || []).map(line => `
-          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-            <div class="space-y-1 flex-1 min-w-0">
-              <div class="font-hanzi text-base sm:text-lg font-medium text-slate-900 dark:text-white leading-relaxed">${highlightTargetWordsInZh(line.zh, aiReadingData.targetWords)}</div>
-              ${aiReadingShowPinyin && line.pinyin ? `<div class="text-xs sm:text-sm font-medium">${renderColoredPinyin(line.pinyin)}</div>` : ''}
-              ${aiReadingShowVi && line.vi ? `<div class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">${escapeHtml(line.vi)}</div>` : ''}
-            </div>
-            <button type="button" data-speak-text="${escapeHtml(line.zh || '')}" title="Nghe câu này" class="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition shrink-0">
-              <i data-lucide="volume-2" class="w-4 h-4"></i>
-            </button>
-          </div>
-        `).join('');
-      }
-      card.classList.remove('hidden');
-      window.lucide?.createIcons({ root: card });
+      renderStoryReadingCard(aiReadingData, {
+        cardId: 'ai-reading-card',
+        titleId: 'ai-reading-title',
+        targetsId: 'ai-reading-targets',
+        pyBtnId: 'btn-ai-reading-toggle-pinyin',
+        viBtnId: 'btn-ai-reading-toggle-vi',
+        linesId: 'ai-reading-lines',
+        defaultTitle: 'Đoạn hội thoại / đọc hiểu',
+        showPinyin: aiReadingShowPinyin,
+        showVi: aiReadingShowVi,
+        hideViLabel: 'Ẩn nghĩa',
+        showViLabel: 'Hiện nghĩa'
+      });
     }
 
     function playAIReadingAll() {
-      if (!aiReadingData || !Array.isArray(aiReadingData.lines) || aiReadingData.lines.length === 0) return;
-      const fullText = aiReadingData.lines.map(l => String(l.zh || '').trim()).filter(Boolean).join('。');
-      if (fullText) speakChinese(fullText);
+      playStoryLinesAll(aiReadingData);
     }
 
     async function generateAIWeakWordsReading() {
@@ -1276,7 +1276,7 @@ Chỉ trả về đúng 1 JSON object theo cấu trúc sau:
           </div>
           ${showSyncAction ? `
             <div class="pl-6">
-              <button type="button" onclick="openCloudSyncModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition inline-flex items-center gap-1">
+              <button type="button" data-open-cloud-sync="1" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition inline-flex items-center gap-1">
                 <i data-lucide="cloud" class="w-3 h-3"></i>
                 <span>Mở mục Đồng bộ</span>
               </button>

@@ -33,7 +33,7 @@
         if (state.vocabFilter === 'unlearned' && v.learned) return false;
         if (state.vocabFilter === 'learned' && !v.learned) return false;
         if (state.vocabFilter === 'leech' && (Number(v.wrongCount) || 0) < 3) return false;
-        const vPos = normalizePosLabel(v.pos || v.slot || '');
+        const vPos = normalizePosLabel(v.pos || '');
         if (state.quizPosFilter && state.quizPosFilter !== 'all' && vPos !== state.quizPosFilter) return false;
         if (state.quizTopicFilter === '__none__' && v.topic) return false;
         if (state.quizTopicFilter && state.quizTopicFilter !== 'all' && state.quizTopicFilter !== '__none__' && v.topic !== state.quizTopicFilter) return false;
@@ -97,6 +97,19 @@
       return hasHistory && nextRev <= now;
     }
 
+    function getSrsDueVocabList(sourceList = getFilteredVocab(), now = Date.now()) {
+      return (Array.isArray(sourceList) ? sourceList : [])
+        .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
+        .sort((a, b) => {
+          const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
+          const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
+          if (aDue !== bDue) return aDue - bDue;
+          const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
+          if (wrongDiff !== 0) return wrongDiff;
+          return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
+        });
+    }
+
     function updateSrsDueButtonUI() {
       const countEl = document.getElementById('quiz-srs-due-count');
       const tomorrowEl = document.getElementById('quiz-srs-tomorrow-count');
@@ -106,10 +119,10 @@
       const homeDueBtn = document.getElementById('btn-home-due-review');
       const now = Date.now();
       const filtered = getFilteredVocab();
-      const dueTotal = filtered.filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0).length;
+      const dueTotal = getSrsDueVocabList(filtered, now).length;
       if (countEl) countEl.textContent = String(dueTotal);
 
-      const allDueTotal = state.vocab.filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0).length;
+      const allDueTotal = getSrsDueVocabList(state.vocab, now).length;
       if (navBadgeEl) {
         navBadgeEl.textContent = String(allDueTotal);
         navBadgeEl.classList.toggle('hidden', allDueTotal === 0);
@@ -140,17 +153,7 @@
     }
 
     function startHomeDueReview() {
-      const now = Date.now();
-      const allDueList = state.vocab
-        .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
-        .sort((a, b) => {
-          const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
-          const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
-          if (aDue !== bDue) return aDue - bDue;
-          const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
-          if (wrongDiff !== 0) return wrongDiff;
-          return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
-        });
+      const allDueList = getSrsDueVocabList(state.vocab, Date.now());
       if (allDueList.length === 0) {
         showToast('Tuyệt vời! Hiện không có từ nào đến hạn ôn tập.', 'success');
         return;
@@ -202,7 +205,6 @@
       if (state.activeTab === 'vocab') {
         renderVocabList();
       }
-      updateVocabProgressStats();
       updateWrongQuizButtonUI();
       updateSrsDueButtonUI();
       return target.learned;
@@ -250,16 +252,7 @@
         const raw = localStorage.getItem(STORAGE_KEY_DAILY_STATS);
         if (raw) {
           const parsed = JSON.parse(raw);
-          const rawHistory = (parsed.history && typeof parsed.history === 'object') ? parsed.history : {};
-          const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
-          const cleanHistory = {};
-          Object.entries(rawHistory).forEach(([k, v]) => {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-            const ts = new Date(k + 'T00:00:00').getTime();
-            if (!Number.isNaN(ts) && ts >= cutoffTs) {
-              cleanHistory[k] = Math.max(0, Number(v) || 0);
-            }
-          });
+          const cleanHistory = pruneDailyHistory(parsed.history);
           stats = {
             date: parsed.date || today,
             count: Math.max(0, Number(parsed.count) || 0),
@@ -303,11 +296,7 @@
       if (!stats.history || typeof stats.history !== 'object') stats.history = {};
       stats.history[today] = stats.count;
       // Keep only last 35 days in history
-      const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
-      Object.keys(stats.history).forEach(k => {
-        const ts = new Date(k + 'T00:00:00').getTime();
-        if (Number.isNaN(ts) || ts < cutoffTs) delete stats.history[k];
-      });
+      stats.history = pruneDailyHistory(stats.history);
       if (stats.lastActiveDate !== today) {
         stats.streak = stats.lastActiveDate === yesterday ? stats.streak + 1 : 1;
         stats.lastActiveDate = today;
@@ -357,8 +346,6 @@
       renderDailyHeatmap(stats);
     }
 
-    const SRS_INTERVAL_DAYS = [1, 3, 7, 15, 30];
-    const SRS_GOOD_INTERVAL_DAYS = [3, 7, 15, 30];
     const SRS_FAIL_RETRY_MS = 10 * 60 * 1000; // 10 phút
 
     function recordVocabAnswerResult(vocabItem, ratingOrBool, options = {}) {
@@ -430,7 +417,6 @@
       if (state.activeTab === 'vocab') {
         renderVocabList();
       }
-      updateVocabProgressStats();
       updateWrongQuizButtonUI();
       updateSrsDueButtonUI();
       if (!options.skipDailyCount) {
@@ -450,7 +436,7 @@
 
     function pickUniqueMeaningDistractors(targetItem, count = 3) {
       const targetMeaning = String(targetItem.meaning || '').trim().toLowerCase();
-      const targetPos = normalizePosLabel(targetItem.pos || targetItem.slot || '');
+      const targetPos = normalizePosLabel(targetItem.pos || '');
       const usedMeanings = new Set([targetMeaning]);
       const usedMeaningParts = new Set(splitNormalizedMeanings(targetItem.meaning));
       const usedHanzi = new Set([String(targetItem.hanzi || '').trim()]);
@@ -459,10 +445,10 @@
 
       const allCandidates = shuffleArray(state.vocab.filter(v => v.id !== targetItem.id));
       const samePosCandidates = targetPos
-        ? allCandidates.filter(v => normalizePosLabel(v.pos || v.slot || '') === targetPos)
+        ? allCandidates.filter(v => normalizePosLabel(v.pos || '') === targetPos)
         : [];
       const otherPosCandidates = targetPos
-        ? allCandidates.filter(v => normalizePosLabel(v.pos || v.slot || '') !== targetPos)
+        ? allCandidates.filter(v => normalizePosLabel(v.pos || '') !== targetPos)
         : allCandidates;
 
       const tryPickUnique = (list) => {
@@ -591,17 +577,7 @@
     }
 
     function startSrsDueQuiz() {
-      const now = Date.now();
-      const dueList = getFilteredVocab()
-        .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
-        .sort((a, b) => {
-          const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
-          const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
-          if (aDue !== bDue) return aDue - bDue;
-          const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
-          if (wrongDiff !== 0) return wrongDiff;
-          return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
-        });
+      const dueList = getSrsDueVocabList(getFilteredVocab(), Date.now());
       if (dueList.length === 0) {
         showToast('Tuyệt vời! Hôm nay không còn từ nào đến hạn ôn tập.', 'success');
         return;
@@ -847,7 +823,7 @@
         state.quiz.options = options;
 
         optionsContainer.innerHTML = options.map((opt, idx) => `
-          <button type="button" data-opt-idx="${idx}" onclick="selectQuizOption(${idx})"
+          <button type="button" data-opt-idx="${idx}"
             class="quiz-opt-btn group text-left p-4 rounded-xl border-2 border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition flex items-center gap-3">
             <span class="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0 group-hover:border-blue-400 group-hover:text-blue-600">${idx + 1}</span>
             ${isCloze
@@ -867,13 +843,15 @@
         const input = document.getElementById('quiz-selfcheck-input');
         input.value = '';
         input.disabled = false;
-        input.placeholder = state.quizDirection === 'vi-zh'
-          ? 'Nhập Hán tự tương ứng...'
-          : state.quizDirection === 'zh-pinyin'
-            ? 'Nhập Pinyin của từ này...'
-            : state.quizDirection === 'audio-zh'
-              ? 'Nhập Hán tự hoặc nghĩa tiếng Việt...'
-              : 'Nhập nghĩa tiếng Việt của từ này...';
+        input.placeholder = isCloze
+          ? 'Nhập Hán tự hoặc Pinyin để điền vào chỗ trống...'
+          : state.quizDirection === 'vi-zh'
+            ? 'Nhập Hán tự tương ứng...'
+            : state.quizDirection === 'zh-pinyin'
+              ? 'Nhập Pinyin của từ này...'
+              : state.quizDirection === 'audio-zh'
+                ? 'Nhập Hán tự hoặc nghĩa tiếng Việt...'
+                : 'Nhập nghĩa tiếng Việt của từ này...';
         document.getElementById('quiz-pinyin-tip')?.classList.toggle('hidden', state.quizDirection !== 'zh-pinyin');
         input.focus();
       }
@@ -881,7 +859,7 @@
       startQuizCountdown(q);
     }
 
-    let quizCountdownInterval = null;
+    let quizCountdownRaf = null;
 
     function updateQuizTimerUI() {
       document.querySelectorAll('.quiz-timer-btn').forEach(btn => {
@@ -894,9 +872,9 @@
     }
 
     function stopQuizCountdown() {
-      if (quizCountdownInterval) {
-        clearInterval(quizCountdownInterval);
-        quizCountdownInterval = null;
+      if (quizCountdownRaf) {
+        cancelAnimationFrame(quizCountdownRaf);
+        quizCountdownRaf = null;
       }
       document.getElementById('quiz-timer-wrapper')?.classList.add('hidden');
     }
@@ -915,22 +893,31 @@
       wrapper.classList.remove('hidden');
       const totalMs = limitSec * 1000;
       const startedAt = Date.now();
-      textEl.textContent = `${limitSec.toFixed(1)}s`;
+      let isDangerColor = false;
+      let lastTextStr = `${limitSec.toFixed(1)}s`;
+      textEl.textContent = lastTextStr;
       barEl.style.width = '100%';
-      barEl.className = 'h-full bg-amber-500 rounded-full transition-all duration-75';
+      barEl.style.transformOrigin = 'left center';
+      barEl.style.transform = 'scaleX(1)';
+      barEl.className = 'h-full bg-amber-500 rounded-full will-change-transform';
 
-      quizCountdownInterval = setInterval(() => {
+      const tick = () => {
         if (!state.quiz.active || state.quiz.answered) {
           stopQuizCountdown();
           return;
         }
         const elapsed = Date.now() - startedAt;
         const remainingMs = Math.max(0, totalMs - elapsed);
-        const pct = (remainingMs / totalMs) * 100;
-        textEl.textContent = `${(remainingMs / 1000).toFixed(1)}s`;
-        barEl.style.width = `${pct}%`;
-        if (pct <= 35) {
-          barEl.className = 'h-full bg-rose-500 rounded-full transition-all duration-75';
+        const ratio = remainingMs / totalMs;
+        const nextText = `${(remainingMs / 1000).toFixed(1)}s`;
+        if (nextText !== lastTextStr) {
+          lastTextStr = nextText;
+          textEl.textContent = nextText;
+        }
+        barEl.style.transform = `scaleX(${ratio})`;
+        if (!isDangerColor && ratio <= 0.35) {
+          isDangerColor = true;
+          barEl.className = 'h-full bg-rose-500 rounded-full will-change-transform';
         }
         if (remainingMs <= 0) {
           stopQuizCountdown();
@@ -952,8 +939,11 @@
           updateQuizLearnedBtn();
           showQuizFeedback(false, q);
           showToast('Hết thời gian phản xạ!', 'info');
+          return;
         }
-      }, 50);
+        quizCountdownRaf = requestAnimationFrame(tick);
+      };
+      quizCountdownRaf = requestAnimationFrame(tick);
     }
 
     window.selectQuizOption = function(idx) {
@@ -1157,7 +1147,7 @@
       if (speakBtn) speakBtn.classList.remove('hidden');
       document.getElementById('quiz-pronounce-wrap')?.classList.remove('hidden');
 
-      const useTyping = state.quizFormat !== 'cloze' && (state.quizFormat === 'typing' || state.vocab.length < 4);
+      const useTyping = state.quizFormat === 'typing' || state.vocab.length < 4;
       const cloze = state.quizFormat === 'cloze' ? state.quiz.currentCloze : null;
       if (cloze && cloze.hasSentence) {
         const promptEl = document.getElementById('quiz-hanzi');
@@ -1424,7 +1414,7 @@ function gradeFlashcard(rating) {
   state.quiz.currentIndex++;
   renderFlashcard();
 }
-let hwQueue = [], hwIndex = 0, hwMissed = [], hwRevealed = false, hwDrawing = false, hwCtx = null, hwMode = 'all', hwStrokes = [], hwCurrentStroke = [], hwCustomSourceList = [], hwStartedAt = 0;
+let hwQueue = [], hwIndex = 0, hwMissed = [], hwRevealed = false, hwDrawing = false, hwCtx = null, hwMode = 'all', hwCurrentStroke = [], hwCustomSourceList = [], hwStartedAt = 0;
 
 // ==================== MODULE: DICTATION (NGHE CHÉP CHÍNH TẢ) ====================
 const dictState = {
@@ -1566,14 +1556,14 @@ function renderDictationTiles() {
     selectedEl.innerHTML = `<span class="text-xs text-slate-400 dark:text-slate-500 select-none">Bấm vào các thẻ chữ bên dưới để ghép đáp án...</span>`;
   } else {
     selectedEl.innerHTML = dictState.tileSelected.map((t, idx) => `
-      <button type="button" onclick="removeDictationTile(${idx})" ${dictState.answered ? 'disabled' : ''} class="font-hanzi px-3 py-1.5 rounded-xl bg-blue-600 text-white text-lg font-bold shadow-sm hover:bg-blue-700 transition disabled:opacity-70">
+      <button type="button" data-dict-remove-tile="${idx}" ${dictState.answered ? 'disabled' : ''} class="font-hanzi px-3 py-1.5 rounded-xl bg-blue-600 text-white text-lg font-bold shadow-sm hover:bg-blue-700 transition disabled:opacity-70">
         ${escapeHtml(t.char)}
       </button>
     `).join('');
   }
 
   poolEl.innerHTML = dictState.tilePool.map((t, idx) => `
-    <button type="button" onclick="pickDictationTile(${idx})" ${t.used || dictState.answered ? 'disabled' : ''} class="font-hanzi px-3.5 py-2 rounded-xl border text-lg font-bold transition ${t.used ? 'bg-slate-100 dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 border-slate-200 dark:border-slate-800 cursor-not-allowed' : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 shadow-sm cursor-pointer'}">
+    <button type="button" data-dict-pick-tile="${idx}" ${t.used || dictState.answered ? 'disabled' : ''} class="font-hanzi px-3.5 py-2 rounded-xl border text-lg font-bold transition ${t.used ? 'bg-slate-100 dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 border-slate-200 dark:border-slate-800 cursor-not-allowed' : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 shadow-sm cursor-pointer'}">
       ${escapeHtml(t.char)}
     </button>
   `).join('');
@@ -1800,7 +1790,7 @@ function submitDictationAnswer() {
           ${target.item.pinyin ? `<span class="text-sm font-medium mr-2">${renderColoredPinyin(target.item.pinyin)}</span>` : ''}
           <span class="text-sm text-slate-600 dark:text-slate-300">— ${escapeHtml(target.item.meaning || '')}</span>
         </div>
-        <button type="button" onclick="playDictationAudio()" class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-blue-600 dark:text-blue-400 border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition">
+        <button type="button" data-dict-play-audio="1" class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-medium text-blue-600 dark:text-blue-400 border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition">
           <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
           <span>Nghe lại</span>
         </button>

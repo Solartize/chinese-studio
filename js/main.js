@@ -41,7 +41,6 @@
       } else if (tabName === 'practice') {
         renderPracticeSelector();
       }
-      window.lucide?.createIcons({ root: target || document.body });
     }
 
     function registerServiceWorkerWithPrompt() {
@@ -354,9 +353,11 @@
         if (state.selectedVocabIds.size === 0) return;
         ensureTopicExists(topic);
         let updated = 0;
+        const nowTs = Date.now();
         state.vocab.forEach(v => {
           if (state.selectedVocabIds.has(v.id)) {
             v.topic = topic;
+            v.updatedAt = nowTs;
             updated++;
           }
         });
@@ -371,9 +372,11 @@
         const hsk = normalizeHskValue(document.getElementById('bulk-assign-hsk-select')?.value || '');
         if (state.selectedVocabIds.size === 0) return;
         let updated = 0;
+        const nowTs = Date.now();
         state.vocab.forEach(v => {
           if (state.selectedVocabIds.has(v.id)) {
             v.hsk = hsk;
+            v.updatedAt = nowTs;
             updated++;
           }
         });
@@ -390,9 +393,11 @@
         const lesson = normalizeLessonValue(document.getElementById('bulk-assign-lesson-input')?.value || '');
         if (state.selectedVocabIds.size === 0) return;
         let updated = 0;
+        const nowTs = Date.now();
         state.vocab.forEach(v => {
           if (state.selectedVocabIds.has(v.id)) {
             v.lesson = lesson;
+            v.updatedAt = nowTs;
             updated++;
           }
         });
@@ -815,7 +820,7 @@
           }
           if (e.key.toLowerCase() === 'r') {
             const item = state.quiz.questions[state.quiz.currentIndex];
-            if (item?.hanzi) {
+            if (item?.hanzi && (fcFlipped || state.quizDirection === 'zh-vi' || state.quizDirection === 'audio-zh')) {
               e.preventDefault();
               speakChinese(item.hanzi);
             }
@@ -909,15 +914,7 @@
       const toggleCurrentPracticeGrammarLearned = () => {
         const g = state.grammar.find(item => item.id === state.practice.currentGrammarId);
         if (!g) return;
-        g.learned = !g.learned;
-        saveGrammar();
-        updatePracticeLearnedBtn(g);
-        renderGrammarList();
-        const select = document.getElementById('practice-select');
-        const opt = Array.from(select.options).find(o => o.value === g.id);
-        if (opt) {
-          opt.textContent = `${g.learned ? '[Đã học]' : '[Chưa học]'} ${g.name}`;
-        }
+        toggleGrammarLearnedById(g.id);
         showToast(g.learned ? `Đã đánh dấu "${g.name}" là Đã học!` : `Đã chuyển "${g.name}" về Chưa học.`, 'success');
       };
       document.getElementById('btn-practice-toggle-learned').addEventListener('click', toggleCurrentPracticeGrammarLearned);
@@ -965,7 +962,74 @@
         }
       });
 
+      document.getElementById('btn-hw-toggle-learned')?.addEventListener('click', toggleCurrentHwLearned);
+      document.getElementById('btn-hw-speak')?.addEventListener('click', speakCurrentHw);
+      document.getElementById('btn-hw-undo-stroke')?.addEventListener('click', () => undoHwStroke());
+      document.getElementById('btn-hw-clear-canvas')?.addEventListener('click', () => clearHwCanvas());
+      document.getElementById('btn-hw-reveal')?.addEventListener('click', revealHwAnswer);
+      document.getElementById('btn-hw-retry-missed-write')?.addEventListener('click', () => startHandwritingMode(hwMissed));
+      document.getElementById('btn-hw-retry-missed-quiz')?.addEventListener('click', retryHwMissedAsQuiz);
+      document.getElementById('btn-hw-restart')?.addEventListener('click', () => startHandwritingMode(null, false, hwMode));
+      document.getElementById('btn-dict-new-session')?.addEventListener('click', () => startQuiz('quick10'));
+
       document.addEventListener('click', (e) => {
+        if (e.target.closest('[data-action="exit-study"]')) {
+          exitStudySession();
+          return;
+        }
+        if (e.target.closest('[data-open-cloud-sync]')) {
+          openCloudSyncModal();
+          return;
+        }
+        const hwGradeBtn = e.target.closest('[data-hw-grade]');
+        if (hwGradeBtn) {
+          gradeHwWord(hwGradeBtn.getAttribute('data-hw-grade'));
+          return;
+        }
+        const hwUndoBtn = e.target.closest('[data-hw-undo-idx]');
+        if (hwUndoBtn) {
+          const idx = parseInt(hwUndoBtn.getAttribute('data-hw-undo-idx'), 10);
+          if (!Number.isNaN(idx)) undoHwStroke(idx);
+          return;
+        }
+        const hwClearBtn = e.target.closest('[data-hw-clear-idx]');
+        if (hwClearBtn) {
+          const idx = parseInt(hwClearBtn.getAttribute('data-hw-clear-idx'), 10);
+          if (!Number.isNaN(idx)) clearHwCanvas(idx);
+          return;
+        }
+        if (e.target.closest('[data-hw-replay-strokes]')) {
+          replayHwStrokeOrder();
+          return;
+        }
+        const quizOptBtn = e.target.closest('.quiz-opt-btn[data-opt-idx]');
+        if (quizOptBtn) {
+          const idx = parseInt(quizOptBtn.getAttribute('data-opt-idx'), 10);
+          if (!Number.isNaN(idx)) selectQuizOption(idx);
+          return;
+        }
+        const dictPickBtn = e.target.closest('[data-dict-pick-tile]');
+        if (dictPickBtn) {
+          const idx = parseInt(dictPickBtn.getAttribute('data-dict-pick-tile'), 10);
+          if (!Number.isNaN(idx)) pickDictationTile(idx);
+          return;
+        }
+        const dictRemoveBtn = e.target.closest('[data-dict-remove-tile]');
+        if (dictRemoveBtn) {
+          const idx = parseInt(dictRemoveBtn.getAttribute('data-dict-remove-tile'), 10);
+          if (!Number.isNaN(idx)) removeDictationTile(idx);
+          return;
+        }
+        if (e.target.closest('[data-dict-play-audio]')) {
+          playDictationAudio();
+          return;
+        }
+        const removeVocabExBtn = e.target.closest('[data-remove-vocab-ex]');
+        if (removeVocabExBtn) {
+          const idx = parseInt(removeVocabExBtn.getAttribute('data-remove-vocab-ex'), 10);
+          if (!Number.isNaN(idx)) removeVocabExampleRow(idx);
+          return;
+        }
         const speakBtn = e.target.closest('[data-speak-text]');
         if (speakBtn) {
           e.preventDefault();
@@ -1032,6 +1096,7 @@
                 pinyin: String(ex.pinyin || '').trim(),
                 vi: String(ex.vi || '').trim()
               });
+              target.updatedAt = Date.now();
             }
             saveVocab();
             renderVocabList();
@@ -1048,6 +1113,7 @@
           const target = state.vocab.find(v => v.id === detailCurrentVocabId);
           if (target && Array.isArray(target.examples) && exIdx >= 0 && exIdx < target.examples.length) {
             target.examples.splice(exIdx, 1);
+            target.updatedAt = Date.now();
             saveVocab();
             renderDetailSavedExamples(target);
             showToast('Đã xóa câu ví dụ.', 'info');
@@ -1064,6 +1130,7 @@
             const snippet = parts.join(' • ');
             if (snippet) {
               target.note = target.note ? `${target.note} | ${snippet}` : snippet;
+              target.updatedAt = Date.now();
               saveVocab();
               renderVocabList();
               const noteEl = document.getElementById('detail-note');
@@ -1210,7 +1277,7 @@
         const chk = e.target.closest('[data-vocab-select-id]');
         if (!chk) return;
         const id = chk.getAttribute('data-vocab-select-id');
-        if (id) toggleSelectVocab(id);
+        if (id) toggleSelectVocab(id, chk);
       });
       document.getElementById('grammar-list')?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-grammar-action]');

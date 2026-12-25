@@ -147,8 +147,8 @@ function setupHwFreeCanvases(charCount) {
         class="bg-white border-2 ${i === 0 && hwCanvasCount > 1 ? 'border-indigo-400 dark:border-indigo-500' : 'border-slate-300 dark:border-slate-700'} rounded-2xl cursor-crosshair touch-none shadow-sm transition"></canvas>
       ${hwCanvasCount > 1 ? `
         <div class="flex items-center gap-1">
-          <button type="button" onclick="undoHwStroke(${i})" title="Hoàn tác nét ô ${i + 1}" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-medium transition">Hoàn tác</button>
-          <button type="button" onclick="clearHwCanvas(${i})" title="Xóa ô ${i + 1}" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 text-[11px] font-medium transition">Xóa</button>
+          <button type="button" data-hw-undo-idx="${i}" title="Hoàn tác nét ô ${i + 1}" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-medium transition">Hoàn tác</button>
+          <button type="button" data-hw-clear-idx="${i}" title="Xóa ô ${i + 1}" class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 text-[11px] font-medium transition">Xóa</button>
         </div>
       ` : ''}
     </div>
@@ -231,10 +231,6 @@ function setupHwFreeCanvases(charCount) {
   redrawHwCanvas();
 }
 
-function initHwCanvasEvents() {
-  // Handled dynamically per word in setupHwFreeCanvases()
-}
-
 function updateHwPinyinDisplay() {
   const item = hwQueue[hwIndex];
   const pinyinEl = document.getElementById('hw-pinyin');
@@ -254,7 +250,6 @@ function retryHwMissedAsQuiz() {
 
 function startHandwritingMode(customList = null, preserveOrder = false, mode = null) {
   clearAutoNextTimer();
-  initHwCanvasEvents();
   if (state.vocab.length === 0) {
     document.getElementById('quiz-empty').classList.remove('hidden');
     return showToast('Kho từ vựng đang trống, hãy thêm từ trước nhé!', 'error');
@@ -281,17 +276,7 @@ function startHandwritingMode(customList = null, preserveOrder = false, mode = n
       .sort((a, b) => (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0));
     shouldPreserveOrder = true;
   } else if (hwMode === 'srs') {
-    const now = Date.now();
-    list = getFilteredVocab()
-      .filter(v => isVocabDueForSrs(v, now) || (Number(v.wrongCount) || 0) > 0)
-      .sort((a, b) => {
-        const aDue = (Number(a.nextReview) || 0) <= now ? 0 : 1;
-        const bDue = (Number(b.nextReview) || 0) <= now ? 0 : 1;
-        if (aDue !== bDue) return aDue - bDue;
-        const wrongDiff = (Number(b.wrongCount) || 0) - (Number(a.wrongCount) || 0);
-        if (wrongDiff !== 0) return wrongDiff;
-        return (Number(a.nextReview) || 0) - (Number(b.nextReview) || 0);
-      });
+    list = getSrsDueVocabList(getFilteredVocab(), Date.now());
     shouldPreserveOrder = true;
   } else {
     list = getHwVocabData();
@@ -562,17 +547,7 @@ function renderHwCard() {
 let hwWriters = [];
 
 async function replayHwStrokeOrder() {
-  for (const writer of hwWriters) {
-    if (!writer || writer.__loadFailed || typeof writer.animateCharacter !== 'function') continue;
-    await new Promise(resolve => {
-      try {
-        const p = writer.animateCharacter({ onComplete: resolve });
-        if (p && typeof p.catch === 'function') p.catch(() => resolve());
-      } catch (_) {
-        resolve();
-      }
-    });
-  }
+  return replayStrokeWriters(hwWriters);
 }
 
 function revealHwAnswer() {
@@ -596,7 +571,7 @@ function revealHwAnswer() {
       </div>
       <div id="hw-writer-error" class="hidden text-[11px] text-amber-600 dark:text-amber-400 mt-1"></div>
       <div class="text-sm font-semibold mt-1.5">${item.pinyin ? renderColoredPinyin(item.pinyin) : ''}</div>
-      <button type="button" id="btn-hw-replay-strokes" onclick="replayHwStrokeOrder()" class="mt-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-medium transition inline-flex items-center gap-1">
+      <button type="button" id="btn-hw-replay-strokes" data-hw-replay-strokes="1" class="mt-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-medium transition inline-flex items-center gap-1">
         <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
         <span>Xem lại nét viết</span>
       </button>

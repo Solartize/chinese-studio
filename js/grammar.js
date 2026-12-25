@@ -232,7 +232,7 @@
 
               <!-- Formula Reveal Box -->
               <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                <span class="font-hanzi text-base font-semibold truncate min-w-0 ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-sm'}">
+                <span data-grammar-formula-text="${escapeHtml(g.id)}" class="font-hanzi text-base font-semibold truncate min-w-0 ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-sm'}">
                   ${isRevealed ? escapeHtml(g.formula) : '••••••••••••'}
                 </span>
                 <button type="button" data-grammar-action="reveal" data-grammar-id="${escapeHtml(g.id)}" class="text-xs font-medium text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 flex items-center gap-1 shrink-0 whitespace-nowrap py-1">
@@ -380,6 +380,18 @@
     window.toggleRevealGrammar = function(id) {
       if (state.revealedGrammarIds.has(id)) state.revealedGrammarIds.delete(id);
       else state.revealedGrammarIds.add(id);
+      const g = state.grammar.find(item => item.id === id);
+      const textEl = document.querySelector(`[data-grammar-formula-text="${id}"]`);
+      const btnEl = document.querySelector(`[data-grammar-action="reveal"][data-grammar-id="${id}"]`);
+      if (g && textEl && btnEl) {
+        const isRevealed = state.revealedGrammarIds.has(id);
+        textEl.className = `font-hanzi text-base font-semibold truncate min-w-0 ${isRevealed ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 select-none blur-sm'}`;
+        textEl.textContent = isRevealed ? g.formula : '••••••••••••';
+        btnEl.innerHTML = `<i data-lucide="${isRevealed ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i><span>${isRevealed ? 'Ẩn' : 'Xem công thức'}</span>`;
+        window.lucide?.createIcons({ root: btnEl });
+        updateGrammarToggleAllFormulasBtn();
+        return;
+      }
       renderGrammarList();
     };
 
@@ -829,6 +841,7 @@
           .filter(p => p.length >= 2);
 
         const isMatch = meaningParts.some(phrase => {
+          if (!lowerVi.includes(phrase)) return false;
           const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const regex = new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`, 'iu');
           return regex.test(lowerVi);

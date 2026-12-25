@@ -725,7 +725,9 @@
           const hasRemoteContent = Boolean(
             remoteData && (
               (Array.isArray(remoteData.vocab) && remoteData.vocab.length > 0) ||
-              (Array.isArray(remoteData.grammar) && remoteData.grammar.length > 0)
+              (Array.isArray(remoteData.grammar) && remoteData.grammar.length > 0) ||
+              (remoteData.deletedVocab && typeof remoteData.deletedVocab === 'object' && Object.keys(remoteData.deletedVocab).length > 0) ||
+              (remoteData.deletedGrammar && typeof remoteData.deletedGrammar === 'object' && Object.keys(remoteData.deletedGrammar).length > 0)
             )
           );
           const lastSyncTs = getLastCloudSyncAt();
@@ -865,6 +867,55 @@
       };
     }
 
+    function mergeVocabItemRecord(ex, norm, { preferRemote = true, mergedUpdatedAt } = {}) {
+      const merged = {
+        ...ex,
+        pinyin: preferRemote ? (norm.pinyin || ex.pinyin) : (ex.pinyin || norm.pinyin),
+        meaning: preferRemote ? (norm.meaning || ex.meaning) : (ex.meaning || norm.meaning),
+        note: preferRemote ? (norm.note || ex.note) : (ex.note || norm.note),
+        pos: preferRemote ? (norm.pos || ex.pos) : (ex.pos || norm.pos),
+        topic: preferRemote ? (norm.topic || ex.topic) : (ex.topic || norm.topic),
+        hsk: preferRemote ? (norm.hsk || ex.hsk) : (ex.hsk || norm.hsk),
+        lesson: preferRemote ? (norm.lesson || ex.lesson) : (ex.lesson || norm.lesson),
+        id: ex.id,
+        learned: Boolean(ex.learned) || Boolean(norm.learned),
+        repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(norm.repetitions ?? norm.srsLevel) || 0),
+        interval: Math.max(Number(ex.interval ?? ex.intervalDays) || 0, Number(norm.interval ?? norm.intervalDays) || 0),
+        easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(norm.easeFactor) || 2.5),
+        correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(norm.correctStreak ?? norm.streak) || 0),
+        nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
+        wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0),
+        examples: normalizeVocabExamples([...(ex.examples || []), ...(norm.examples || [])])
+      };
+      if (mergedUpdatedAt !== undefined) {
+        merged.updatedAt = mergedUpdatedAt || undefined;
+      }
+      return merged;
+    }
+
+    function mergeGrammarItemRecord(exG, normG, { preferRemote = true, mergedUpdatedAt } = {}) {
+      const merged = {
+        ...exG,
+        name: preferRemote ? (normG.name || exG.name) : (exG.name || normG.name),
+        meaning: preferRemote ? (normG.meaning || exG.meaning) : (exG.meaning || normG.meaning),
+        formula: preferRemote ? (normG.formula || exG.formula) : (exG.formula || normG.formula),
+        note: preferRemote ? (normG.note || exG.note) : (exG.note || normG.note),
+        id: exG.id,
+        learned: Boolean(exG.learned) || Boolean(normG.learned),
+        srsLevel: Math.max(Number(exG.srsLevel) || 0, Number(normG.srsLevel) || 0),
+        nextReviewAt: Math.max(Number(exG.nextReviewAt) || 0, Number(normG.nextReviewAt) || 0),
+        intervalDays: Math.max(Number(exG.intervalDays) || 0, Number(normG.intervalDays) || 0),
+        lastReviewedAt: Math.max(Number(exG.lastReviewedAt) || 0, Number(normG.lastReviewedAt) || 0),
+        sentences: preferRemote
+          ? (normG.sentences.length > 0 ? normG.sentences : (exG.sentences || []))
+          : ((exG.sentences || []).length > 0 ? exG.sentences : normG.sentences)
+      };
+      if (mergedUpdatedAt !== undefined) {
+        merged.updatedAt = mergedUpdatedAt || undefined;
+      }
+      return merged;
+    }
+
     function applyRemoteSyncData(parsed, pullMode) {
       const prevVocabSnap = JSON.stringify(state.vocab);
       const prevGrammarSnap = JSON.stringify(state.grammar);
@@ -923,6 +974,13 @@
             if (name && !state.topics.includes(name)) state.topics.push(name);
           });
         }
+        const vocabById = new Map();
+        const vocabByHanzi = new Map();
+        state.vocab.forEach((v, idx) => {
+          if (v.id) vocabById.set(v.id, idx);
+          const hKey = v.hanzi.trim();
+          if (hKey && !vocabByHanzi.has(hKey)) vocabByHanzi.set(hKey, idx);
+        });
         incomingVocab.forEach(rawItem => {
           if (!rawItem || !rawItem.hanzi) return;
           const norm = normalizeVocabItem(rawItem);
@@ -931,35 +989,31 @@
           const delTs = mergedDeletedVocab[norm.id] || (rawItem.id ? mergedDeletedVocab[rawItem.id] : 0);
           if (delTs && delTs >= ownRemoteTs) return;
           if (norm.topic && !state.topics.includes(norm.topic)) state.topics.push(norm.topic);
-          const existingIdx = state.vocab.findIndex(v =>
-            (rawItem.id && v.id === rawItem.id) || v.hanzi.trim() === norm.hanzi
-          );
+          let existingIdx = (rawItem.id && vocabById.has(rawItem.id)) ? vocabById.get(rawItem.id) : -1;
+          if (existingIdx === -1 && vocabByHanzi.has(norm.hanzi)) {
+            existingIdx = vocabByHanzi.get(norm.hanzi);
+          }
           if (existingIdx !== -1) {
             const ex = state.vocab[existingIdx];
             const localItemTs = parseSyncTimestamp(ex.updatedAt) || localSnapshotTs;
             const preferRemote = remoteItemTs > localItemTs;
-            state.vocab[existingIdx] = {
-              ...ex,
-              pinyin: preferRemote ? (norm.pinyin || ex.pinyin) : (ex.pinyin || norm.pinyin),
-              meaning: preferRemote ? (norm.meaning || ex.meaning) : (ex.meaning || norm.meaning),
-              note: preferRemote ? (norm.note || ex.note) : (ex.note || norm.note),
-              pos: preferRemote ? (norm.pos || ex.pos) : (ex.pos || norm.pos),
-              topic: preferRemote ? (norm.topic || ex.topic) : (ex.topic || norm.topic),
-              hsk: preferRemote ? (norm.hsk || ex.hsk) : (ex.hsk || norm.hsk),
-              lesson: preferRemote ? (norm.lesson || ex.lesson) : (ex.lesson || norm.lesson),
-              learned: Boolean(ex.learned) || Boolean(norm.learned),
-              repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(norm.repetitions ?? norm.srsLevel) || 0),
-              interval: Math.max(Number(ex.interval ?? ex.intervalDays) || 0, Number(norm.interval ?? norm.intervalDays) || 0),
-              easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(norm.easeFactor) || 2.5),
-              correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(norm.correctStreak ?? norm.streak) || 0),
-              nextReview: Math.max(Number(ex.nextReview) || 0, Number(norm.nextReview) || 0),
-              wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(norm.wrongCount) || 0),
-              examples: normalizeVocabExamples([...(ex.examples || []), ...(norm.examples || [])]),
-              updatedAt: Math.max(localItemTs, remoteItemTs) || undefined
-            };
+            state.vocab[existingIdx] = mergeVocabItemRecord(ex, norm, {
+              preferRemote,
+              mergedUpdatedAt: Math.max(localItemTs, remoteItemTs)
+            });
           } else {
+            const newIdx = state.vocab.length;
             state.vocab.push(norm);
+            vocabById.set(norm.id, newIdx);
+            vocabByHanzi.set(norm.hanzi, newIdx);
           }
+        });
+        const grammarById = new Map();
+        const grammarByKey = new Map();
+        state.grammar.forEach((g, idx) => {
+          if (g.id) grammarById.set(g.id, idx);
+          const gKey = `${normalizeChinese(g.formula)}|${g.name.trim().toLowerCase()}`;
+          if (!grammarByKey.has(gKey)) grammarByKey.set(gKey, idx);
         });
         incomingGrammar.forEach(rawG => {
           if (!rawG || (!rawG.name && !rawG.title && !rawG.formula && !rawG.pattern)) return;
@@ -968,33 +1022,24 @@
           const remoteItemTs = ownRemoteTs || remoteSnapshotTs;
           const delTs = mergedDeletedGrammar[normG.id] || (rawG.id ? mergedDeletedGrammar[rawG.id] : 0);
           if (delTs && delTs >= ownRemoteTs) return;
-          const existingIdx = state.grammar.findIndex(g =>
-            (rawG.id && g.id === rawG.id) ||
-            (normalizeChinese(g.formula) === normalizeChinese(normG.formula) &&
-             g.name.trim().toLowerCase() === normG.name.toLowerCase())
-          );
+          const gKey = `${normalizeChinese(normG.formula)}|${normG.name.toLowerCase()}`;
+          let existingIdx = (rawG.id && grammarById.has(rawG.id)) ? grammarById.get(rawG.id) : -1;
+          if (existingIdx === -1 && grammarByKey.has(gKey)) {
+            existingIdx = grammarByKey.get(gKey);
+          }
           if (existingIdx !== -1) {
             const exG = state.grammar[existingIdx];
             const localItemTs = parseSyncTimestamp(exG.updatedAt) || localSnapshotTs;
             const preferRemote = remoteItemTs > localItemTs;
-            state.grammar[existingIdx] = {
-              ...exG,
-              name: preferRemote ? (normG.name || exG.name) : (exG.name || normG.name),
-              meaning: preferRemote ? (normG.meaning || exG.meaning) : (exG.meaning || normG.meaning),
-              formula: preferRemote ? (normG.formula || exG.formula) : (exG.formula || normG.formula),
-              note: preferRemote ? (normG.note || exG.note) : (exG.note || normG.note),
-              learned: Boolean(exG.learned) || Boolean(normG.learned),
-              srsLevel: Math.max(Number(exG.srsLevel) || 0, Number(normG.srsLevel) || 0),
-              nextReviewAt: Math.max(Number(exG.nextReviewAt) || 0, Number(normG.nextReviewAt) || 0),
-              intervalDays: Math.max(Number(exG.intervalDays) || 0, Number(normG.intervalDays) || 0),
-              lastReviewedAt: Math.max(Number(exG.lastReviewedAt) || 0, Number(normG.lastReviewedAt) || 0),
-              sentences: preferRemote
-                ? (normG.sentences.length > 0 ? normG.sentences : (exG.sentences || []))
-                : ((exG.sentences || []).length > 0 ? exG.sentences : normG.sentences),
-              updatedAt: Math.max(localItemTs, remoteItemTs) || undefined
-            };
+            state.grammar[existingIdx] = mergeGrammarItemRecord(exG, normG, {
+              preferRemote,
+              mergedUpdatedAt: Math.max(localItemTs, remoteItemTs)
+            });
           } else {
+            const newIdx = state.grammar.length;
             state.grammar.push(normG);
+            grammarById.set(normG.id, newIdx);
+            grammarByKey.set(gKey, newIdx);
           }
         });
       }
@@ -1540,6 +1585,8 @@
       textEl.textContent = `Đã thuộc: ${learnedCount} / ${total} từ (${percent}%)`;
       fillEl.style.width = `${percent}%`;
 
+      if (state.activeTab !== 'vocab') return;
+
       const hskStats = {};
       ['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].forEach(lvl => {
         hskStats[lvl] = { total: 0, learned: 0, wrong: 0 };
@@ -1675,25 +1722,40 @@
       }
     }
 
+    function pruneDailyHistory(histObj, days = 35) {
+      const out = {};
+      if (!histObj || typeof histObj !== 'object') return out;
+      const cutoffTs = Date.now() - days * 24 * 60 * 60 * 1000;
+      Object.entries(histObj).forEach(([k, v]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+        const ts = new Date(k + 'T00:00:00').getTime();
+        if (!Number.isNaN(ts) && ts >= cutoffTs) {
+          out[k] = Math.max(0, Number(v) || 0);
+        }
+      });
+      return out;
+    }
+
+    async function replayStrokeWriters(writers) {
+      for (const writer of (writers || [])) {
+        if (!writer || writer.__loadFailed || typeof writer.animateCharacter !== 'function') continue;
+        await new Promise(resolve => {
+          try {
+            const p = writer.animateCharacter({ onComplete: resolve });
+            if (p && typeof p.catch === 'function') p.catch(() => resolve());
+          } catch (_) {
+            resolve();
+          }
+        });
+      }
+    }
+
     function mergeDailyStats(incoming, overwrite = false) {
       if (!incoming || typeof incoming !== 'object') return;
       const d = new Date();
       const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const cutoffTs = Date.now() - 35 * 24 * 60 * 60 * 1000;
-      const pruneHistory = (histObj) => {
-        const out = {};
-        if (!histObj || typeof histObj !== 'object') return out;
-        Object.entries(histObj).forEach(([k, v]) => {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-          const ts = new Date(k + 'T00:00:00').getTime();
-          if (!Number.isNaN(ts) && ts >= cutoffTs) {
-            out[k] = Math.max(0, Number(v) || 0);
-          }
-        });
-        return out;
-      };
 
-      const incHistory = pruneHistory(incoming.history);
+      const incHistory = pruneDailyHistory(incoming.history);
       if (incoming.date && /^\d{4}-\d{2}-\d{2}$/.test(incoming.date)) {
         incHistory[incoming.date] = Math.max(incHistory[incoming.date] || 0, Math.max(0, Number(incoming.count) || 0));
       }
@@ -1720,7 +1782,7 @@
               goal: Math.max(1, Number(p.goal) || 20),
               streak: Math.max(0, Number(p.streak) || 0),
               lastActiveDate: p.lastActiveDate || '',
-              history: pruneHistory(p.history)
+              history: pruneDailyHistory(p.history)
             };
           }
         } catch (_) {}
@@ -1779,7 +1841,7 @@
         v.hanzi || '-',
         v.pinyin || '-',
         v.meaning || '-',
-        (v.pos || v.slot) || '-',
+        v.pos || '-',
         v.topic || '-',
         v.hsk || '-',
         v.lesson || '-'
@@ -1852,7 +1914,17 @@
 
           let vocabAdded = 0;
           let vocabUpdated = 0;
+          const nowTs = Date.now();
+          const tombstones = getSyncTombstones();
+          let tombstonesChanged = false;
           if (incomingVocab) {
+            const vocabById = new Map();
+            const vocabByHanzi = new Map();
+            state.vocab.forEach((v, idx) => {
+              if (v.id) vocabById.set(v.id, idx);
+              const hKey = v.hanzi.trim();
+              if (hKey && !vocabByHanzi.has(hKey)) vocabByHanzi.set(hKey, idx);
+            });
             incomingVocab.forEach(item => {
               if (!item || !item.hanzi) return;
               const normalizedVocab = normalizeVocabItem(item);
@@ -1860,35 +1932,28 @@
                 state.topics.push(normalizedVocab.topic);
               }
               const hanziTrim = normalizedVocab.hanzi;
+              if (tombstones.vocab[normalizedVocab.id]) {
+                delete tombstones.vocab[normalizedVocab.id];
+                tombstonesChanged = true;
+              }
+              if (item.id && tombstones.vocab[item.id]) {
+                delete tombstones.vocab[item.id];
+                tombstonesChanged = true;
+              }
 
-              const existingIdx = state.vocab.findIndex(v =>
-                (item.id && v.id === item.id) || v.hanzi.trim() === hanziTrim
-              );
+              let existingIdx = (item.id && vocabById.has(item.id)) ? vocabById.get(item.id) : -1;
+              if (existingIdx === -1 && vocabByHanzi.has(hanziTrim)) {
+                existingIdx = vocabByHanzi.get(hanziTrim);
+              }
 
               if (existingIdx !== -1) {
-                const ex = state.vocab[existingIdx];
-                state.vocab[existingIdx] = {
-                  ...ex,
-                  pinyin: normalizedVocab.pinyin || ex.pinyin,
-                  meaning: normalizedVocab.meaning || ex.meaning,
-                  note: normalizedVocab.note || ex.note,
-                  pos: normalizedVocab.pos || ex.pos,
-                  topic: normalizedVocab.topic || ex.topic,
-                  hsk: normalizedVocab.hsk || ex.hsk,
-                  lesson: normalizedVocab.lesson || ex.lesson,
-                  id: ex.id,
-                  learned: Boolean(ex.learned) || Boolean(normalizedVocab.learned),
-                  repetitions: Math.max(Number(ex.repetitions ?? ex.srsLevel) || 0, Number(normalizedVocab.repetitions ?? normalizedVocab.srsLevel) || 0),
-                  interval: Math.max(Number(ex.interval ?? ex.intervalDays) || 0, Number(normalizedVocab.interval ?? normalizedVocab.intervalDays) || 0),
-                  easeFactor: Math.max(1.3, Number(ex.easeFactor) || Number(normalizedVocab.easeFactor) || 2.5),
-                  correctStreak: Math.max(Number(ex.correctStreak ?? ex.streak) || 0, Number(normalizedVocab.correctStreak ?? normalizedVocab.streak) || 0),
-                  nextReview: Math.max(Number(ex.nextReview) || 0, Number(normalizedVocab.nextReview) || 0),
-                  wrongCount: Math.max(Number(ex.wrongCount) || 0, Number(normalizedVocab.wrongCount) || 0),
-                  examples: normalizeVocabExamples([...(ex.examples || []), ...(normalizedVocab.examples || [])])
-                };
+                state.vocab[existingIdx] = mergeVocabItemRecord(state.vocab[existingIdx], normalizedVocab, { preferRemote: true, mergedUpdatedAt: nowTs });
                 vocabUpdated++;
               } else {
-                state.vocab.push(normalizedVocab);
+                const newIdx = state.vocab.length;
+                state.vocab.push({ ...normalizedVocab, updatedAt: nowTs });
+                vocabById.set(normalizedVocab.id, newIdx);
+                vocabByHanzi.set(hanziTrim, newIdx);
                 vocabAdded++;
               }
             });
@@ -1906,31 +1971,39 @@
           let grammarAdded = 0;
           let grammarUpdated = 0;
           if (incomingGrammar) {
+            const grammarById = new Map();
+            const grammarByKey = new Map();
+            state.grammar.forEach((g, idx) => {
+              if (g.id) grammarById.set(g.id, idx);
+              const gKey = `${normalizeChinese(g.formula)}|${g.name.trim().toLowerCase()}`;
+              if (!grammarByKey.has(gKey)) grammarByKey.set(gKey, idx);
+            });
             incomingGrammar.forEach(item => {
               if (!item || (!item.name && !item.title && !item.formula && !item.pattern)) return;
               const normalizedGrammar = normalizeGrammarItem(item);
+              if (tombstones.grammar[normalizedGrammar.id]) {
+                delete tombstones.grammar[normalizedGrammar.id];
+                tombstonesChanged = true;
+              }
+              if (item.id && tombstones.grammar[item.id]) {
+                delete tombstones.grammar[item.id];
+                tombstonesChanged = true;
+              }
 
-              const existingIdx = state.grammar.findIndex(g =>
-                (item.id && g.id === item.id) ||
-                (normalizeChinese(g.formula) === normalizeChinese(normalizedGrammar.formula) &&
-                 g.name.trim().toLowerCase() === normalizedGrammar.name.toLowerCase())
-              );
+              const gKey = `${normalizeChinese(normalizedGrammar.formula)}|${normalizedGrammar.name.toLowerCase()}`;
+              let existingIdx = (item.id && grammarById.has(item.id)) ? grammarById.get(item.id) : -1;
+              if (existingIdx === -1 && grammarByKey.has(gKey)) {
+                existingIdx = grammarByKey.get(gKey);
+              }
 
               if (existingIdx !== -1) {
-                const exG = state.grammar[existingIdx];
-                state.grammar[existingIdx] = {
-                  ...exG,
-                  ...normalizedGrammar,
-                  id: exG.id,
-                  note: normalizedGrammar.note || exG.note,
-                  learned: Boolean(exG.learned) || Boolean(normalizedGrammar.learned),
-                  srsLevel: Math.max(Number(exG.srsLevel) || 0, Number(normalizedGrammar.srsLevel) || 0),
-                  nextReviewAt: Math.max(Number(exG.nextReviewAt) || 0, Number(normalizedGrammar.nextReviewAt) || 0),
-                  sentences: normalizedGrammar.sentences.length > 0 ? normalizedGrammar.sentences : (exG.sentences || [])
-                };
+                state.grammar[existingIdx] = mergeGrammarItemRecord(state.grammar[existingIdx], normalizedGrammar, { preferRemote: true, mergedUpdatedAt: nowTs });
                 grammarUpdated++;
               } else {
-                state.grammar.push(normalizedGrammar);
+                const newIdx = state.grammar.length;
+                state.grammar.push({ ...normalizedGrammar, updatedAt: nowTs });
+                grammarById.set(normalizedGrammar.id, newIdx);
+                grammarByKey.set(gKey, newIdx);
                 grammarAdded++;
               }
             });
@@ -1941,6 +2014,9 @@
             }
             renderGrammarList();
             if (state.activeTab === 'practice') renderPracticeSelector();
+          }
+          if (tombstonesChanged) {
+            saveSyncTombstones(tombstones);
           }
 
           if (data?.dailyStats) {
@@ -1981,116 +2057,5 @@
         curr.fill(0);
       }
       return prev[n];
-    }
-
-    function calcChineseMatchScore(spokenStr, targetStr) {
-      const s = normalizeChinese(spokenStr);
-      const t = normalizeChinese(targetStr);
-      if (!t) return null;
-      if (!s) return 0;
-      if (s === t) return 100;
-      const tChars = Array.from(t);
-      const sChars = Array.from(s);
-      const lcsLen = computeChineseLCSLength(sChars, tChars);
-      return Math.round((lcsLen / Math.max(tChars.length, sChars.length)) * 100);
-    }
-
-    function startChineseSpeechRecognition({ targetHanzi, resultEl, buttonEl }) {
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        showToast('Trình duyệt của bạn chưa hỗ trợ nhận diện giọng nói (SpeechRecognition). Hãy thử Google Chrome hoặc Edge.', 'info');
-        return;
-      }
-
-      if (activeSpeechRec) {
-        try { activeSpeechRec.abort(); } catch (_) {}
-        activeSpeechRec = null;
-      }
-
-      const rec = new SpeechRec();
-      activeSpeechRec = rec;
-      rec.lang = 'zh-CN';
-      rec.interimResults = false;
-      rec.maxAlternatives = 3;
-
-      const origHtml = buttonEl ? buttonEl.innerHTML : '';
-      if (buttonEl) {
-        buttonEl.disabled = true;
-        buttonEl.classList.add('ring-2', 'ring-rose-400', 'animate-pulse');
-      }
-      if (resultEl) {
-        resultEl.classList.remove('hidden');
-        resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-        resultEl.textContent = 'Đang nghe tiếng Trung (zh-CN)... Hãy đọc rõ ràng.';
-      }
-
-      const cleanup = () => {
-        if (activeSpeechRec === rec) activeSpeechRec = null;
-        if (buttonEl) {
-          buttonEl.disabled = false;
-          buttonEl.classList.remove('ring-2', 'ring-rose-400', 'animate-pulse');
-          if (origHtml) buttonEl.innerHTML = origHtml;
-        }
-      };
-
-      rec.onresult = (event) => {
-        const alts = Array.from(event.results[0] || []).map(r => String(r.transcript || '').trim()).filter(Boolean);
-        let bestText = alts[0] || '';
-        let bestScore = targetHanzi ? calcChineseMatchScore(bestText, targetHanzi) : null;
-
-        if (targetHanzi && alts.length > 1) {
-          for (const alt of alts) {
-            const sc = calcChineseMatchScore(alt, targetHanzi);
-            if (sc !== null && (bestScore === null || sc > bestScore)) {
-              bestScore = sc;
-              bestText = alt;
-            }
-          }
-        }
-
-        if (resultEl) {
-          resultEl.classList.remove('hidden');
-          if (!targetHanzi) {
-            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300';
-            resultEl.innerHTML = `Bạn vừa nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText || '—')}</strong>`;
-          } else if (bestScore === 100) {
-            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
-            resultEl.innerHTML = `Chuẩn xác (Khớp 100%)! Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText)}</strong>`;
-          } else if (bestScore >= 60) {
-            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300';
-            resultEl.innerHTML = `Gần đúng (Khớp ${bestScore}%). Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText)}</strong> • Mẫu: <strong class="font-hanzi">${escapeHtml(targetHanzi)}</strong>`;
-          } else {
-            resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
-            resultEl.innerHTML = `Chưa khớp (${bestScore}%). Bạn nói: <strong class="font-hanzi text-sm">${escapeHtml(bestText || '—')}</strong> • Mẫu: <strong class="font-hanzi">${escapeHtml(targetHanzi)}</strong>`;
-          }
-        }
-        cleanup();
-      };
-
-      rec.onerror = (event) => {
-        const errCode = event?.error || '';
-        const msg = errCode === 'not-allowed'
-          ? 'Bạn chưa cấp quyền Micro cho trình duyệt.'
-          : errCode === 'no-speech'
-            ? 'Không nghe thấy giọng nói. Hãy thử đọc lại gần micro hơn.'
-            : `Lỗi nhận diện giọng nói: ${errCode || 'không xác định'}.`;
-        if (resultEl) {
-          resultEl.classList.remove('hidden');
-          resultEl.className = 'text-xs rounded-xl px-3 py-2 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
-          resultEl.textContent = msg;
-        } else {
-          showToast(msg, 'info');
-        }
-        cleanup();
-      };
-
-      rec.onend = cleanup;
-
-      try {
-        rec.start();
-      } catch (err) {
-        cleanup();
-        showToast('Không thể khởi động Micro. Vui lòng thử lại.', 'error');
-      }
     }
 

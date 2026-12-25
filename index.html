@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self';" />
   <meta name="theme-color" content="#2563eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.json" />
@@ -15,37 +15,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-            hanzi: ['"Noto Sans SC"', 'Inter', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#eef6ff',
-              100: '#d9eaff',
-              500: '#3b82f6',
-              600: '#2563eb',
-              700: '#1d4ed8',
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <!-- Tailwind CSS (Prebuilt static stylesheet) -->
+  <link rel="stylesheet" href="tailwind.min.css?v=20261225_4" />
+  <link rel="stylesheet" href="style.css?v=20261216_1" />
 
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://unpkg.com/lucide@1.96.0/dist/umd/lucide.min.js" integrity="sha384-pCpzBAhbUvzob+JhWwO2IDuVvjbxosYZPe/7lSsOKZkaFA1ZrCfu4oSgZrj69AXt" crossorigin="anonymous"></script>
   <!-- HanziWriter for Stroke Order Animation -->
-  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
-
-  <link rel="stylesheet" href="style.css?v=20261216_1" />
+  <script defer src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5.0/dist/hanzi-writer.min.js" integrity="sha384-p2WzfM2NW1JYnm3bFTXjUZyzgPx3NMnP4qIJN5M+PqItIAWRvwKyM7f/ZdFLFUad" crossorigin="anonymous"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
 
@@ -750,9 +727,9 @@
                 </label>
               </div>
               <div class="flex items-center gap-2.5">
-                <button type="button" id="btn-hw-toggle-learned" onclick="toggleCurrentHwLearned()" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
+                <button type="button" id="btn-hw-toggle-learned" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
                 <span id="hw-progress" class="text-slate-500 dark:text-slate-400">Từ 1 / 10</span>
-                <button type="button" onclick="exitStudySession()" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+                <button type="button" data-action="exit-study" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
                   <i data-lucide="x" class="w-3.5 h-3.5"></i>
                   <span class="hidden sm:inline">Thoát phiên</span>
                 </button>
@@ -766,7 +743,7 @@
           <div class="text-center space-y-1.5">
             <div class="inline-flex items-center justify-center gap-2">
               <div id="hw-meaning" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white"></div>
-              <button type="button" id="btn-hw-speak" onclick="speakCurrentHw()" title="Nghe phát âm" class="hidden p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">
+              <button type="button" id="btn-hw-speak" title="Nghe phát âm" class="hidden p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition">
                 <i data-lucide="volume-2" class="w-5 h-5"></i>
               </button>
               <button type="button" class="btn-speech-rate px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="Đổi tốc độ đọc">1.0x</button>
@@ -778,11 +755,11 @@
             <div class="flex flex-col items-center gap-2.5">
               <div id="hw-canvas-grid" class="flex flex-wrap items-center justify-center gap-2.5"></div>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="undoHwStroke()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5">
+                <button type="button" id="btn-hw-undo-stroke" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5">
                   <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
                   <span>Hoàn tác 1 nét</span>
                 </button>
-                <button type="button" onclick="clearHwCanvas()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5">
+                <button type="button" id="btn-hw-clear-canvas" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5">
                   <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
                   <span>Xóa tất cả</span>
                 </button>
@@ -805,22 +782,22 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-2.5">
-            <button type="button" id="btn-hw-reveal" onclick="revealHwAnswer()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <button type="button" id="btn-hw-reveal" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
               <i data-lucide="eye" class="w-4 h-4"></i>
               <span>Hiện đáp án</span>
             </button>
-            <button type="button" id="btn-hw-again" onclick="gradeHwWord('again')" class="hidden px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+            <button type="button" id="btn-hw-again" data-hw-grade="again" class="hidden px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
               <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
               <span>Quên (1)</span>
             </button>
-            <button type="button" id="btn-hw-hard" onclick="gradeHwWord('hard')" class="hidden px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+            <button type="button" id="btn-hw-hard" data-hw-grade="hard" class="hidden px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
               <span>Khó · 1 ngày (2)</span>
             </button>
-            <button type="button" id="btn-hw-good" onclick="gradeHwWord('good')" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+            <button type="button" id="btn-hw-good" data-hw-grade="good" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
               <i data-lucide="check" class="w-4 h-4"></i>
               <span>Tốt (3)</span>
             </button>
-            <button type="button" id="btn-hw-easy" onclick="gradeHwWord('easy')" class="hidden px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+            <button type="button" id="btn-hw-easy" data-hw-grade="easy" class="hidden px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
               <i data-lucide="zap" class="w-4 h-4"></i>
               <span>Dễ · ≥7 ngày (4)</span>
             </button>
@@ -848,15 +825,15 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button type="button" id="btn-hw-retry-missed-write" onclick="startHandwritingMode(hwMissed)" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <button type="button" id="btn-hw-retry-missed-write" class="hidden px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition flex items-center gap-2">
               <i data-lucide="pen-tool" class="w-4 h-4"></i>
               <span>Viết lại từ sai</span>
             </button>
-            <button type="button" id="btn-hw-retry-missed-quiz" onclick="retryHwMissedAsQuiz()" class="hidden px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <button type="button" id="btn-hw-retry-missed-quiz" class="hidden px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium transition flex items-center gap-2">
               <i data-lucide="zap" class="w-4 h-4"></i>
               <span>Làm Quiz từ sai</span>
             </button>
-            <button type="button" onclick="startHandwritingMode(null, false, hwMode)" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <button type="button" id="btn-hw-restart" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition flex items-center gap-2">
               <i data-lucide="shuffle" class="w-4 h-4"></i>
               <span>Luyện lại từ đầu</span>
             </button>
@@ -882,7 +859,7 @@
               </div>
               <div class="flex items-center gap-2.5">
                 <span id="dict-progress" class="text-slate-500 dark:text-slate-400">Câu 1 / 10</span>
-                <button type="button" onclick="exitStudySession()" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+                <button type="button" data-action="exit-study" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
                   <i data-lucide="x" class="w-3.5 h-3.5"></i>
                   <span class="hidden sm:inline">Thoát phiên</span>
                 </button>
@@ -974,7 +951,7 @@
               <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
               <span>Nghe chép lại từ sai</span>
             </button>
-            <button type="button" onclick="startQuiz('quick10')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition flex items-center gap-2">
+            <button type="button" id="btn-dict-new-session" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition flex items-center gap-2">
               <i data-lucide="shuffle" class="w-4 h-4"></i>
               <span>Luyện phiên mới</span>
             </button>
@@ -990,7 +967,7 @@
             <div class="flex items-center gap-2">
               <button id="btn-fc-toggle-learned" type="button" class="px-2.5 py-1 rounded-full text-xs font-medium border transition flex items-center gap-1"></button>
               <span id="fc-progress-text">Thẻ 1 / 10</span>
-              <button type="button" onclick="exitStudySession()" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+              <button type="button" data-action="exit-study" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">Thoát phiên</span>
               </button>
@@ -1070,7 +1047,7 @@
             <div class="flex items-center gap-2.5">
               <button id="btn-quiz-toggle-learned" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1"></button>
               <span id="quiz-progress-text" class="text-slate-500 dark:text-slate-400">Câu 1 / 10</span>
-              <button type="button" onclick="exitStudySession()" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
+              <button type="button" data-action="exit-study" title="Thoát phiên ôn" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition flex items-center gap-1">
                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">Thoát phiên</span>
               </button>
@@ -1658,13 +1635,13 @@
   </div>
 
   <!-- ==================== APPLICATION MODULES ==================== -->
-  <script src="js/storage.js?v=20261225_2"></script>
-  <script src="js/ai.js?v=20261225_2"></script>
-  <script src="js/vocab.js?v=20261225_2"></script>
-  <script src="js/quiz.js?v=20261225_2"></script>
-  <script src="js/handwriting.js?v=20261225_1"></script>
-  <script src="js/grammar.js?v=20261225_2"></script>
-  <script src="js/modals.js?v=20261218_1"></script>
-  <script src="js/main.js?v=20261225_2"></script>
+  <script defer src="js/storage.js?v=20261225_4"></script>
+  <script defer src="js/ai.js?v=20261225_4"></script>
+  <script defer src="js/vocab.js?v=20261225_4"></script>
+  <script defer src="js/quiz.js?v=20261225_4"></script>
+  <script defer src="js/handwriting.js?v=20261225_4"></script>
+  <script defer src="js/grammar.js?v=20261225_4"></script>
+  <script defer src="js/modals.js?v=20261218_1"></script>
+  <script defer src="js/main.js?v=20261225_4"></script>
 </body>
 </html>
