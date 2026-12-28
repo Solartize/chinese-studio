@@ -287,3 +287,44 @@ test('Core regressions: extractJSONFromText, convertNumberedPinyinToToneMarks, r
   assert.equal(ctx.state.vocab[0].repetitions, 0);
   assert.equal(ctx.state.vocab[0].wrongCount, 1);
 });
+
+test('Quick Issue Report: collectCurrentReportContext and submitReportIssue POST /api/report-issue', async () => {
+  const { ctx, store, getEl } = createSandbox(['js/storage.js', 'js/modals.js']);
+  const toasts = [];
+  const calls = [];
+  ctx.showToast = (msg, type) => toasts.push({ msg, type });
+  ctx.window.location = { href: 'https://solartize.github.io/chinese-studio/' };
+  ctx.fetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+
+  store.set('hanzi_studio_backend_url_v1', 'https://studio-backend.run.app');
+  store.set('hanzi_studio_backend_pin_v1', '9999');
+
+  ctx.state.activeTab = 'practice';
+  ctx.state.grammar = [{ id: 'g1', name: 'Tuy... nhưng...', formula: '虽然...但是...' }];
+  ctx.state.practice.currentGrammarId = 'g1';
+  ctx.state.practice.isMixed = false;
+
+  ctx.openReportIssueModal();
+  assert.equal(getEl('report-issue-modal').classList.contains('hidden'), false);
+  assert.equal(getEl('report-issue-context').value, 'Ôn Tập Ngữ Pháp • Tuy... nhưng... (虽然...但是...)');
+
+  getEl('report-issue-message').value = 'Sai nghĩa ví dụ câu 2';
+  await ctx.submitReportIssue();
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://studio-backend.run.app/api/report-issue');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].headers['x-app-pin'], '9999');
+  assert.deepEqual(calls[0].body, {
+    app: 'Chinese Studio',
+    context: 'Ôn Tập Ngữ Pháp • Tuy... nhưng... (虽然...但是...)',
+    message: 'Sai nghĩa ví dụ câu 2',
+    pageUrl: 'https://solartize.github.io/chinese-studio/'
+  });
+  assert.equal(getEl('report-issue-modal').classList.contains('hidden'), true);
+  assert.equal(getEl('report-issue-message').value, '');
+  assert.equal(toasts[toasts.length - 1].msg, 'Đã gửi báo lỗi lên Discord!');
+});

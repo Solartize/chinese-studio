@@ -104,6 +104,19 @@
 
       // Header & Nav
       document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+      document.getElementById('btn-report-issue')?.addEventListener('click', openReportIssueModal);
+      document.getElementById('btn-report-issue-close')?.addEventListener('click', closeReportIssueModal);
+      document.getElementById('btn-report-issue-cancel')?.addEventListener('click', closeReportIssueModal);
+      document.getElementById('report-issue-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'report-issue-modal') closeReportIssueModal();
+      });
+      document.getElementById('form-report-issue')?.addEventListener('submit', submitReportIssue);
+      document.getElementById('report-issue-message')?.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          submitReportIssue();
+        }
+      });
       const dataMenuBtn = document.getElementById('btn-data-menu');
       const dataMenuDropdown = document.getElementById('data-menu-dropdown');
       const dataMenuWrapper = document.getElementById('data-menu-wrapper');
@@ -708,7 +721,8 @@
           'ai-extract-modal',
           'bulk-import-modal',
           'topic-modal',
-          'cloud-sync-modal'
+          'cloud-sync-modal',
+          'report-issue-modal'
         ];
         if (e.key === 'Escape') {
           document.getElementById('data-menu-dropdown')?.classList.add('hidden');
@@ -719,7 +733,8 @@
             { id: 'ai-extract-modal', close: closeAIExtractModal },
             { id: 'bulk-import-modal', close: closeBulkImportModal },
             { id: 'topic-modal', close: closeTopicModal },
-            { id: 'cloud-sync-modal', close: closeCloudSyncModal }
+            { id: 'cloud-sync-modal', close: closeCloudSyncModal },
+            { id: 'report-issue-modal', close: closeReportIssueModal }
           ];
           for (const m of modals) {
             const el = document.getElementById(m.id);
